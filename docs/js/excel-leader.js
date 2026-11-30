@@ -19,9 +19,9 @@
   function ratioV(a, b) { return num(a) && num(b) ? (b === 0 ? UNDEF : a / b) : NA; }
   function chgF(a, b) { return 'IF(AND(ISNUMBER(' + a + '),ISNUMBER(' + b + ')),IF(' + b + '=0,' + q(DASH) + ',(' + a + '-' + b + ')/ABS(' + b + ')),' + q(DASH) + ')'; }
   function chgV(a, b) { return num(a) && num(b) && b !== 0 ? (a - b) / Math.abs(b) : DASH; }
-  // % thay đổi trong bảng lãi lỗ: khoản trừ (số âm) so theo độ lớn – chi phí tăng ghi dấu +
-  function plChgF(a, b) { return 'IF(AND(ISNUMBER(' + a + '),ISNUMBER(' + b + ')),IF(' + b + '=0,' + q(DASH) + ',IF(AND(' + a + '<=0,' + b + '<0),ABS(' + a + ')-ABS(' + b + '),' + a + '-' + b + ')/ABS(' + b + ')),' + q(DASH) + ')'; }
-  function plChgV(a, b) { return num(a) && num(b) && b !== 0 ? (a <= 0 && b < 0 ? Math.abs(a) - Math.abs(b) : a - b) / Math.abs(b) : DASH; }
+  // % thay đổi so BÌNH QUÂN NGÀY (kỳ này 5 ngày, kỳ trước 7 ngày vẫn so được); khoản trừ (số âm) so theo độ lớn – chi phí tăng ghi dấu +
+  function dayChgF(a, b, n) { var d1 = 'SoNgay' + n, d0 = 'SoNgay' + n + '0', x = a + '/' + d1, y = b + '/' + d0; return 'IF(AND(ISNUMBER(' + a + '),ISNUMBER(' + b + '),' + d1 + '>0,' + d0 + '>0),IF(' + b + '=0,' + q(DASH) + ',IF(AND(' + a + '<=0,' + b + '<0),ABS(' + x + ')-ABS(' + y + '),' + x + '-' + y + ')/ABS(' + y + ')),' + q(DASH) + ')'; }
+  function dayChgV(a, b, d1, d0) { if (!num(a) || !num(b) || b === 0 || !d1 || !d0) return DASH; var x = a / d1, y = b / d0; return (a <= 0 && b < 0 ? Math.abs(x) - Math.abs(y) : x - y) / Math.abs(y); }
   function ptF(a, b) { return 'IF(AND(ISNUMBER(' + a + '),ISNUMBER(' + b + ')),' + a + '-' + b + ',' + q(DASH) + ')'; }
   function ptV(a, b) { return num(a) && num(b) ? a - b : DASH; }
   function orNA(cond, x) { return cond && x != null ? x : NA; }
@@ -31,6 +31,7 @@
     var f = data.f, cube = data.cube, ctx = V.compute(cube, f, { remaining: data.remaining, rankIndex: data.rankIndex }), br = M.brief(ctx);
     var pf = { from: br.prevFrom, to: br.prevTo, shop: f.shop, ent: '' };
     var c = { b: X.book(), f: f, pf: pf, cube: cube, ctx: ctx, br: br, meta: data.meta, checks: [], A: [ctx.ads, M.ads(cube, { from: pf.from, to: pf.to, shop: f.shop, ent: f.ent })], SH: [ctx.shop, M.shop(cube, pf)], OR: [ctx.orders, M.orders(cube, pf)], PL: [br.pl, br.plPrev], remaining: data.remaining || 0, controls: data.controls || [] };
+    c.N = days(c);
     var dm = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(data.meta.createdAt || ''); c.meta = { title: data.meta.title, kind: data.meta.kind || '', createdAt: dm ? dm[3] + '/' + dm[2] + '/' + dm[1] + ' ' + dm[4] : data.meta.createdAt };
     var foot = data.meta.title + ' – lập ' + c.meta.createdAt;
     var cover = c.b.add('Tóm tắt');
@@ -41,6 +42,18 @@
     return X.build(c.b);
   };
 
+  /* Số ngày có số liệu của từng nguồn, kỳ này và kỳ trước */
+  function days(c) {
+    var P = [c.f, c.pf], cnt = function (rows, f, date, ok) { var d = {}; rows.forEach(function (r) { var x = date(r); if (x && x >= f.from && x <= f.to && (!c.f.shop || r.shop === c.f.shop) && (!ok || ok(r))) d[x] = 1; }); return Object.keys(d).length; }, byDate = function (r) { return r.date; };
+    return { Shop: P.map(function (f) { return cnt(c.cube._shop, f, byDate); }), DH: P.map(function (f) { return cnt(c.cube._ord, f, byDate); }),
+      QC: P.map(function (f) { return cnt(c.cube._ads, f, function (r) { return r.from === r.to ? r.from : null; }, function (r) { return !c.f.ent || r.ent === c.f.ent; }); }),
+      QT: c.PL.map(function (p) { return p ? p.days : 0; }) };
+  }
+  function dayF(n, p) {
+    var rows = 'ROW(INDIRECT(' + PER[p][0] + '&":"&' + PER[p][1] + '))';
+    if (n === 'QT') { var ok = '(QT_Tu>=' + PER[p][0] + ')*(QT_Den<=' + PER[p][1] + ')'; return 'IF(' + cntP('QT_Tu', 'QT_Den', p) + '=0,0,SUMPRODUCT(MAX(' + ok + '*QT_Den))-(1000000-SUMPRODUCT(MAX(' + ok + '*(1000000-QT_Tu))))+1)'; }
+    return 'SUMPRODUCT(--(COUNTIFS(' + (n === 'Shop' ? 'Shop_Ngay,' + rows : n === 'DH' ? 'DH_Ngay,' + rows : 'QC_Tu,' + rows + ',QC_Den,' + rows + ',QC_Tinh,1') + ')>0))';
+  }
   function head(c, s, title, notes, lastCol) {
     s.set(1, 0, title, S.Title); s.heights[1] = 24;
     s.set(2, 0, 'Kỳ này ' + M.fmtPeriod(c.f.from, c.f.to) + ' · kỳ trước ' + M.fmtPeriod(c.pf.from, c.pf.to) + ' · ' + c.ctx.shopLabel + (c.ctx.campLabel ? ' · chiến dịch: ' + c.ctx.campLabel : ''), S.Note);
@@ -55,13 +68,13 @@
   function profit(c) {
     var s = c.b.add('Kết quả kinh doanh'), P = c.PL, both = P[1] != null;
     s.tab = 'FF0CA30C';
-    var r = head(c, s, 'KẾT QUẢ KINH DOANH KÊNH TIKTOK SHOP (theo tiền quyết toán)', ['Nguồn: báo cáo quyết toán của TikTok, file Chi phí Business Center, booking và giá vốn kế toán nhập. Khoản trừ ghi trong ngoặc. Đơn vị: đồng.']);
-    header(s, r, ['STT', 'Chỉ tiêu', 'Kỳ này', '% DT thuần', 'Kỳ trước', '% DT thuần', 'Chênh lệch (ảnh hưởng lãi)', '% thay đổi', 'Cách tính / nguồn'], [6, 54, 19, 11, 19, 11, 19, 11, 62]);
+    var r = head(c, s, 'KẾT QUẢ KINH DOANH KÊNH TIKTOK SHOP (theo tiền quyết toán)', ['Nguồn: báo cáo quyết toán của TikTok, file Chi phí Business Center, booking và giá vốn kế toán nhập. Khoản trừ ghi trong ngoặc. Đơn vị: đồng.', '“% thay đổi mỗi ngày” so bình quân ngày quyết toán: kỳ này ' + (c.N.QT[0] || 0) + ' ngày, kỳ trước ' + (c.N.QT[1] || 0) + ' ngày. So hai kỳ khác số ngày thì xem cột này và cột “% DT thuần”, không xem chênh lệch số tổng.']);
+    header(s, r, ['STT', 'Chỉ tiêu', 'Kỳ này', '% DT thuần', 'Kỳ trước', '% DT thuần', 'Chênh lệch (số tổng)', '% thay đổi mỗi ngày', 'Cách tính / nguồn'], [6, 54, 19, 11, 19, 11, 19, 11, 62]);
     r++;
     if (!P[0]) {
       s.set(r, 0, '', S.Text); s.set(r, 1, 'Kỳ này chưa có báo cáo quyết toán của TikTok – chưa lập được kết quả kinh doanh', S.Bold);
       [2, 4].forEach(function (k) { s.set(r, k, NA, S.Center); });
-      ['PL_DTThuan', 'PL_LaiGop', 'PL_TienVe', 'PL_HoanTien', 'PL_TienHang', 'PL_ChenhTien'].forEach(function (n) { name(c, s, n, r, 2); name(c, s, n + '0', r, 4); });
+      ['PL_DTThuan', 'PL_LaiGop', 'PL_TienVe', 'PL_HoanTien', 'PL_TienHang', 'PL_ChenhTien', 'PL_QC', 'PL_BK'].forEach(function (n) { name(c, s, n, r, 2); name(c, s, n + '0', r, 4); });
       return s;
     }
     var row = {}, no = 0;
@@ -86,7 +99,7 @@
       });
       var a0 = fV(P[0], 0), b0 = both ? fV(P[1], 1) : null;
       s.fx(r, 6, 'IF(AND(ISNUMBER(C' + r + '),ISNUMBER(E' + r + ')),C' + r + '-E' + r + ',' + q(DASH) + ')', num(a0) && num(b0) ? a0 - b0 : DASH, bold ? S.TotNeg : S.Diff);
-      s.fx(r, 7, plChgF('C' + r, 'E' + r), plChgV(a0, b0), bold ? S.TotChg : S.Chg);
+      s.fx(r, 7, key === 'diff' ? q(DASH) : dayChgF('C' + r, 'E' + r, 'QT'), key === 'diff' ? DASH : dayChgV(a0, b0, c.N.QT[0], c.N.QT[1]), bold ? S.TotChg : S.Chg);
       s.set(r, 8, o.note || '', bold ? S.TotText : S.Text);
       row[key] = r; r++;
     }
@@ -124,7 +137,7 @@
     line('tax', 'Thuế TikTok khấu trừ thay (không phải chi phí)', function (p) { return taxKeys.length ? taxKeys.map(function (k) { return QT(k, p); }).join('+') : '0'; }, function (x) { return x.taxWithheld; }, { note: 'GTGT, TNCN nộp thay' });
     line('cash', 'Tiền TikTok trả về', function (p) { return QT('settlement_total', p); }, function (x) { return x.settlement; }, { tot: 1, note: 'Số “Tổng tiền quyết toán” của TikTok' });
     line('diff', 'Kiểm tra: sau phí sàn + thuế khấu trừ − tiền trả về', function (p, C) { return 'ROUND(' + C + row.after + '+' + C + row.tax + '-' + C + row.cash + ',0)'; }, function (x) { return x.cashCheck; }, { note: 'Phải bằng 0' });
-    [['PL_DTThuan', 'net'], ['PL_LaiGop', 'contr'], ['PL_TienVe', 'cash'], ['PL_ChenhTien', 'diff']].forEach(function (x) { name(c, s, x[0], row[x[1]], 2); name(c, s, x[0] + '0', row[x[1]], 4); });
+    [['PL_DTThuan', 'net'], ['PL_LaiGop', 'contr'], ['PL_TienVe', 'cash'], ['PL_ChenhTien', 'diff'], ['PL_QC', 'ad'], ['PL_BK', 'bk']].forEach(function (x) { name(c, s, x[0], row[x[1]], 2); name(c, s, x[0] + '0', row[x[1]], 4); });
     [['PL_TienHang', 'gross'], ['PL_HoanTien', 'refund']].forEach(function (x) { var t = row[x[1]]; if (t) { name(c, s, x[0], t, 2); name(c, s, x[0] + '0', t, 4); } });
     c.plRow = row; c.plSheet = s;
     c.br.warn.forEach(function (t, i) { s.set(r + 1 + i, 1, '! ' + t, S.Note); });
@@ -272,8 +285,8 @@
       o = o || {}; s.set(r, 0, label, o.tot ? S.TotText : S.Text);
       [0, 1].forEach(function (p) { s.fx(r, 1 + p, fF(p, L(1 + p)), O[p].n ? (fV(O[p]) == null ? NA : fV(O[p])) : NA, st); });
       var a = O[0].n ? fV(O[0]) : null, b = O[1].n ? fV(O[1]) : null;
-      if (o.pct) s.fx(r, 3, ptF('B' + r, 'C' + r), ptV(a, b), S.Chg); else s.fx(r, 3, chgF('B' + r, 'C' + r), chgV(a, b), S.Chg);
-      s.set(r, 4, o.note || (o.pct ? 'Thay đổi tính bằng điểm %' : ''), S.Text); row[k] = r; r++;
+      if (o.pct) s.fx(r, 3, ptF('B' + r, 'C' + r), ptV(a, b), S.Chg); else s.fx(r, 3, dayChgF('B' + r, 'C' + r, 'DH'), dayChgV(a, b, c.N.DH[0], c.N.DH[1]), S.Chg);
+      s.set(r, 4, o.note || (o.pct ? 'Thay đổi tính bằng điểm %' : 'Thay đổi so bình quân ngày'), S.Text); row[k] = r; r++;
     }
     function base(k, n, label, st) { line(k, label, function (p) { return guard(p ? n1 : n0, sumP('DH_' + n, 'DH_Ngay', 'DH_Ngay', p)); }, function (o) { return o[k]; }, st || S.Money); }
     base('orders', 'Don', 'Số đơn hàng'); base('skuLines', 'SKU', 'Số đơn SKU (dòng)'); base('qty', 'SL', 'Số lượng sản phẩm'); base('orderAmt', 'GiaTri', 'Giá trị đơn hàng');
@@ -332,6 +345,14 @@
     p('Cách tính giá vốn – kỳ này', m(c.PL[0]), S.InText, 'CachGiaVon', 'Thực tế / Tỷ lệ / Chưa có'); p('Cách tính giá vốn – kỳ trước', m(c.PL[1]), S.InText, 'CachGiaVon0', 'Thực tế / Tỷ lệ / Chưa có');
     var rate = c.cube.mgmt && typeof c.cube.mgmt.cogsRate === 'number' ? c.cube.mgmt.cogsRate : 0;
     p('Tỷ lệ giá vốn ước tính (% doanh thu thuần)', rate, S.InPct, 'TyLeGiaVon', 'Chỉ dùng khi cách tính là “Tỷ lệ”');
+    r++; s.set(r++, 0, 'Số ngày có số liệu (tự tính – dùng để so bình quân ngày)', S.Section);
+    [['Shop', 'Phân tích shop'], ['DH', 'Đơn hàng'], ['QC', 'Báo cáo quảng cáo theo ngày'], ['QT', 'Quyết toán']].forEach(function (x) {
+      [0, 1].forEach(function (k) {
+        s.set(r, 0, x[1] + (k ? ' – kỳ trước' : ' – kỳ này'), S.Text);
+        if (x[0] === 'QT' && !(c.cube.stlr.cols || []).slice(5).length) s.set(r, 1, 0, S.Money); else s.fx(r, 1, dayF(x[0], k), c.N[x[0]][k], S.Money);
+        name(c, s, 'SoNgay' + x[0] + (k ? '0' : ''), r, 1); r++;
+      });
+    });
   }
 
   // ================= DỮ LIỆU NGUỒN =================
@@ -393,6 +414,8 @@
       s.fx(r, 5, 'IF(AND(ISTEXT(C' + r + '),ISTEXT(D' + r + ')),' + q(NA) + ',IF(ISNUMBER(E' + r + '),IF(ABS(E' + r + ')<=1,"KHỚP",' + q(must ? 'LỆCH' : 'LƯU Ý: có chênh') + '),' + q(must ? 'LỆCH' : 'LƯU Ý: có chênh') + '))', none ? NA : same ? 'KHỚP' : must ? 'LỆCH' : 'LƯU Ý: có chênh', S.CenterBold); r++;
       if (!none) res[same ? 'ok' : must ? 'bad' : 'note']++;
     }
+    var rcA = c.ctx.rec.acct; c.cover = [0, 1].map(function (k) { var x = k ? M.reconcile(c.cube, c.pf, null).acct : rcA, y = c.A[k]; return !c.f.ent && x.n && x.amount > 0 && y.n ? y.cost / x.amount : null; });
+    if (!c.f.ent && rcA.n && c.A[0].n) c.checks.push(['Báo cáo chiến dịch phủ đủ chi phí quảng cáo theo file Cost (thiếu thì ROAS chỉ phản ánh phần có báo cáo)', 'Ngay_QC', 'DC_ChiPhiFile', c.A[0].cost, rcA.amount, 0]);
     var res = { ok: 0, bad: 0, note: 0 }, t = function (x) { s.set(r, 0, '', S.TotText); s.set(r, 1, x, S.TotText); [2, 3, 4, 5].forEach(function (k) { s.set(r, k, '', S.TotText); }); r++; };
     t('I. Kiểm tra nội bộ: cộng chi tiết phải bằng tổng');
     c.checks.forEach(function (k) { line(k[0], k[1], k[2], k[3], k[4], k[5]); });
@@ -434,21 +457,41 @@
     var SH0 = function (n, p) { return guard(cntP('Shop_Ngay', 'Shop_Ngay', p), sumP('Shop_' + n, 'Shop_Ngay', 'Shop_Ngay', p)); }, QCf = function (n, p) { return guard(cntP('QC_Tu', 'QC_Den', p, 'QC_Tinh,1'), sumP(n, 'QC_Tu', 'QC_Den', p, 'QC_Tinh,1')); };
     var roasF = function (p) { return 'IFERROR((' + QCf('QC_DoanhThu', p) + ')/(' + QCf('QC_ChiPhi', p) + '),' + q(NA) + ')'; }, roasV = function (a) { return a.n && a.cost ? a.rev / a.cost : NA; };
     var plv = function (p, k) { return P[p] && P[p][k] != null ? P[p][k] : NA; };
+    // Dòng so sánh dùng đúng cách của báo cáo .html: số tiền/số đếm so bình quân ngày; khoản theo doanh thu thuần so bằng điểm %
+    var NOP = 'kỳ trước chưa có số liệu', G = c.br.gr, N = c.N;
+    function day(cur, f0, n, v1, v0) { return { f: function (ref) { return 'IF(AND(ISNUMBER(' + ref + '),ISNUMBER(' + f0 + ')),' + dayChgF(ref, '(' + f0 + ')', n) + ',' + q(NOP) + ')'; }, v: num(v1) && num(v0) ? dayChgV(v1, v0, N[n][0], N[n][1]) : NOP, st: S.KpiDay }; }
+    function r1(x) { return Math.round(x * 1000) / 10; }
+    function rate(name1, pre) { // tỷ lệ trên doanh thu thuần và chênh điểm % so kỳ trước
+      var f1 = name1(''), f0 = name1('0');
+      return { f: function () { return 'IF(AND(ISNUMBER(' + f1 + '),ISNUMBER(PL_DTThuan)),IF(PL_DTThuan>0,' + q(pre) + '&ROUND((' + f1 + ')/PL_DTThuan*100,1)&"% DT thuần"&IF(AND(ISNUMBER(' + f0 + '),ISNUMBER(PL_DTThuan0)),IF(PL_DTThuan0>0," ("&IF(ROUND(((' + f1 + ')/PL_DTThuan-(' + f0 + ')/PL_DTThuan0)*100,1)>=0,"+","")&ROUND(((' + f1 + ')/PL_DTThuan-(' + f0 + ')/PL_DTThuan0)*100,1)&" điểm)",""),""),' + q(DASH) + '),' + q(NA) + ')'; } };
+    }
+    function rateV(a, b, pre) { if (!num(a) || !P[0]) return NA; if (!(P[0].net > 0)) return DASH; var x = a / P[0].net, t = pre + r1(x) + '% DT thuần'; if (num(b) && P[1] && P[1].net > 0) { var d = r1(x - b / P[1].net); t += ' (' + (d >= 0 ? '+' : '') + d + ' điểm)'; } return t; }
+    function withRate(nameF, pre, a, b) { var o = rate(nameF, pre); o.v = rateV(a, b, pre); o.st = S.KpiText; return o; }
+    var pl1 = P[0], pl0 = P[1], adv = function (p) { return p && p.adCost != null ? -(p.adCost + p.booking) : null; }, hasAd = adv(pl1) != null, adF = function (z) { return '-(PL_QC' + z + '+PL_BK' + z + ')'; };
+    var covF = function (p) { return 'SUMIFS(TK_SoTien,TK_Tu,">="&' + PER[p][0] + ',TK_Den,"<="&' + PER[p][1] + ')'; }, qcF = function (p) { return sumP('QC_ChiPhi', 'QC_Tu', 'QC_Den', p, 'QC_Tinh,1'); }, cv = c.cover;
+    var roas = { f: function (ref) {
+      var base = 'IF(AND(ISNUMBER(' + ref + '),ISNUMBER(' + roasF(1) + ')),(' + ref + '-(' + roasF(1) + '))/ABS(' + roasF(1) + '),' + q(NOP) + ')';
+      if (c.f.ent) return base;
+      return 'IF(AND(ISNUMBER(' + ref + '),' + covF(0) + '>0),IF(' + qcF(0) + '/' + covF(0) + '<0.95,"chỉ phủ "&ROUND(' + qcF(0) + '/' + covF(0) + '*100,0)&"% chi phí QC",IF(AND(' + covF(1) + '>0,' + qcF(1) + '>0),IF(' + qcF(1) + '/' + covF(1) + '<0.95,"kỳ trước thiếu báo cáo",' + base + '),' + base + ')),' + base + ')';
+    }, v: cv[0] != null && cv[0] < 0.95 ? 'chỉ phủ ' + Math.round(cv[0] * 100) + '% chi phí QC' : cv[0] != null && cv[1] != null && cv[1] < 0.95 ? 'kỳ trước thiếu báo cáo' : num(roasV(A[0])) && num(roasV(A[1])) ? (roasV(A[0]) - roasV(A[1])) / Math.abs(roasV(A[1])) : NOP, st: S.KpiChg };
     var T = [
-      ['DOANH SỐ ĐẶT HÀNG (GMV)', SH0('GMV', 0), SH0('GMV', 1), orNA(SH[0].n, SH[0].gmv), orNA(SH[1].n, SH[1].gmv), S.KpiMoney, 0], ['DOANH THU THUẦN', 'PL_DTThuan', 'PL_DTThuan0', plv(0, 'net'), plv(1, 'net'), S.KpiMoney, 0],
-      ['LÃI ĐÓNG GÓP CỦA KÊNH', 'PL_LaiGop', 'PL_LaiGop0', plv(0, 'contribution'), plv(1, 'contribution'), S.KpiMoney, 0], ['TIỀN TIKTOK TRẢ VỀ', 'PL_TienVe', 'PL_TienVe0', plv(0, 'settlement'), plv(1, 'settlement'), S.KpiMoney, 0],
-      ['CHI PHÍ QUẢNG CÁO (báo cáo chiến dịch)', QCf('QC_ChiPhi', 0), QCf('QC_ChiPhi', 1), orNA(A[0].n, A[0].cost), orNA(A[1].n, A[1].cost), S.KpiMoney, 0], ['ROAS', roasF(0), roasF(1), roasV(A[0]), roasV(A[1]), S.KpiNum2, 0],
-      ['SỐ ĐƠN HÀNG', SH0('Don', 0), SH0('Don', 1), orNA(SH[0].n, SH[0].orders), orNA(SH[1].n, SH[1].orders), S.KpiMoney, 0], ['TỶ LỆ ĐƠN HỦY', 'DH_TyLeHuy', 'DH_TyLeHuy0', tl(O[0]), tl(O[1]), S.KpiPct, 1]
+      ['DOANH SỐ ĐẶT HÀNG (GMV)', SH0('GMV', 0), orNA(SH[0].n, SH[0].gmv), S.KpiMoney, day(0, SH0('GMV', 1), 'Shop', orNA(SH[0].n, SH[0].gmv), orNA(SH[1].n, SH[1].gmv))],
+      ['DOANH THU THUẦN', 'PL_DTThuan', plv(0, 'net'), S.KpiMoney, day(0, 'PL_DTThuan0', 'QT', plv(0, 'net'), plv(1, 'net'))],
+      ['LÃI ĐÓNG GÓP CỦA KÊNH' + (pl1 && pl1.cogsMethod === 'rate' ? ' (giá vốn ước tính)' : ''), 'PL_LaiGop', plv(0, 'contribution'), S.KpiMoney, withRate(function (z) { return 'PL_LaiGop' + z; }, 'biên ', pl1 && pl1.contribution, pl0 && pl0.contribution)],
+      ['TIỀN TIKTOK TRẢ VỀ', 'PL_TienVe', plv(0, 'settlement'), S.KpiMoney, withRate(function (z) { return 'PL_TienVe' + z; }, '', pl1 && pl1.settlement, pl0 && pl0.settlement)],
+      hasAd ? ['QUẢNG CÁO VÀ BOOKING (gồm thuế)', 'IF(AND(ISNUMBER(PL_QC),ISNUMBER(PL_BK)),' + adF('') + ',' + q(NA) + ')', adv(pl1), S.KpiMoney, { f: function () { return rate(function (z) { return 'IF(AND(ISNUMBER(PL_QC' + z + '),ISNUMBER(PL_BK' + z + ')),' + adF(z) + ',"")'; }, '').f(); }, v: rateV(adv(pl1), adv(pl0), ''), st: S.KpiText }]
+        : ['CHI PHÍ QUẢNG CÁO (báo cáo chiến dịch)', QCf('QC_ChiPhi', 0), orNA(A[0].n, A[0].cost), S.KpiMoney, day(0, QCf('QC_ChiPhi', 1), 'QC', orNA(A[0].n, A[0].cost), orNA(A[1].n, A[1].cost))],
+      ['ROAS (báo cáo chiến dịch)', roasF(0), roasV(A[0]), S.KpiNum2, roas],
+      ['SỐ ĐƠN HÀNG', SH0('Don', 0), orNA(SH[0].n, SH[0].orders), S.KpiMoney, day(0, SH0('Don', 1), 'Shop', orNA(SH[0].n, SH[0].orders), orNA(SH[1].n, SH[1].orders))],
+      ['TỶ LỆ ĐƠN HỦY', 'DH_TyLeHuy', tl(O[0]), S.KpiPct, { f: function (ref) { return 'IF(AND(ISNUMBER(' + ref + '),ISNUMBER(DH_TyLeHuy0)),(' + ref + '-DH_TyLeHuy0)*100,' + q(NOP) + ')'; }, v: num(tl(O[0])) && num(tl(O[1])) ? (tl(O[0]) - tl(O[1])) * 100 : NOP, st: S.KpiPt }]
     ];
     function tl(o) { return o.n && o.cancelRateCount != null ? o.cancelRateCount : NA; }
     var r = 4;
     T.forEach(function (t, i) {
       var col = (i % 4) * 3, rr = r + Math.floor(i / 4) * 4;
-      [0, 1, 2].forEach(function (d) { for (var k = 0; k < 3; k++) s.set(rr + d, col + k, '', d === 0 ? S.KpiLabel : d === 1 ? t[5] : S.KpiChg); s.merge(rr + d, col, rr + d, col + 2); });
-      s.set(rr, col, t[0], S.KpiLabel); s.fx(rr + 1, col, t[1], t[3], t[5]);
-      var ref = L(col) + (rr + 1);
-      s.fx(rr + 2, col, 'IFERROR(' + (t[6] ? 'IF(ISNUMBER(' + t[2] + '),(' + ref + '-(' + t[2] + '))*100,' + q('kỳ trước chưa có số liệu') + ')' : 'IF((' + t[2] + ')=0,' + q(DASH) + ',(' + ref + '-(' + t[2] + '))/ABS(' + t[2] + '))') + ',' + q('kỳ trước chưa có số liệu') + ')',
-        num(t[3]) && num(t[4]) ? (t[6] ? (t[3] - t[4]) * 100 : t[4] ? (t[3] - t[4]) / Math.abs(t[4]) : DASH) : 'kỳ trước chưa có số liệu', t[6] ? S.KpiPt : S.KpiChg);
+      [0, 1, 2].forEach(function (d) { for (var k = 0; k < 3; k++) s.set(rr + d, col + k, '', d === 0 ? S.KpiLabel : d === 1 ? t[3] : t[4].st); s.merge(rr + d, col, rr + d, col + 2); });
+      s.set(rr, col, t[0], S.KpiLabel); s.fx(rr + 1, col, t[1], t[2], t[3]);
+      s.fx(rr + 2, col, t[4].f(L(col) + (rr + 1)), t[4].v, t[4].st);
       s.heights[rr] = 20; s.heights[rr + 1] = 30; s.heights[rr + 2] = 18; s.heights[rr + 3] = 8;
     });
     r += 8;
@@ -469,7 +512,10 @@
     var clean = function (t) { return String(t).replace(/<[^>]+>/g, ''); };
     block('Việc cần quyết định', c.br.decisions.map(function (d) { return clean(d.t); }));
     block('Nhận định chính', c.ctx.comments.map(function (x) { return clean(x.t); }));
-    block('Lưu ý về số liệu', c.br.warn.map(clean));
+    var more = []; if (c.cover[0] != null && c.cover[0] < 0.95) more.push('Báo cáo chiến dịch mới phủ ' + Math.round(c.cover[0] * 100) + '% chi phí quảng cáo theo file Cost; ROAS và các trang Quảng cáo, Chiến dịch chỉ phản ánh phần có báo cáo.');
+    else if (c.cover[0] == null && !c.f.ent && c.A[0].n) more.push('Kỳ này chưa có file Cost đúng kỳ nên chưa biết báo cáo chiến dịch phủ bao nhiêu phần chi phí quảng cáo; ROAS và chi phí quảng cáo chỉ là phần có báo cáo chiến dịch.');
+    [['Shop', 'Phân tích shop'], ['QT', 'Quyết toán']].forEach(function (x) { var a = c.N[x[0]]; if (a[0] && a[1] && a[0] !== a[1]) more.push(x[1] + ': kỳ này có ' + a[0] + ' ngày số liệu, kỳ trước ' + a[1] + ' ngày; phần trăm so kỳ trước tính theo bình quân ngày.'); });
+    block('Lưu ý về số liệu', c.br.warn.map(clean).concat(more));
     [['Người lập', 0], ['Kế toán trưởng', 4], ['Ban lãnh đạo', 8]].forEach(function (x) { s.set(r, x[1], x[0], S.Sign); s.merge(r, x[1], r, x[1] + 3); s.set(r + 1, x[1], '(ký, ghi rõ họ tên)', S.SignNote); s.merge(r + 1, x[1], r + 1, x[1] + 3); });
     r += 6; s.set(r, 0, 'Không chứa tên, số điện thoại, địa chỉ khách hàng và mã đơn hàng. Bấm vào ô bất kỳ để xem công thức; nguồn số nằm ở các sheet “DL …”.', S.Note);
   }
