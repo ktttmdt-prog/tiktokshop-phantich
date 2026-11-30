@@ -9,7 +9,7 @@
   W.mount = function (host, data) {
     var cube = M.prepare(data.cube), LIM = { from: data.f.from, to: data.f.to };
     var S = { f: { from: data.f.from, to: data.f.to, shop: data.f.shop || '', ent: data.f.ent || '' }, tab: 'brief', remaining: data.remaining || 0, rankIndex: data.rankIndex || 0 };
-    host.innerHTML = '<div class="banner ok">' + esc(data.meta.title) + ' · lập ngày ' + esc(data.meta.createdAt) + (data.meta.by ? ' · ' + esc(data.meta.by) : '') + '</div><nav class="tabs v-tabs" role="tablist"></nav><div class="filters v-filters"></div><div class="v-main"></div>';
+    host.innerHTML = '<div class="banner ok">' + esc(data.meta.title) + ' · lập ngày ' + esc(data.meta.createdAt) + (data.meta.by ? ' · ' + esc(data.meta.by) : '') + (data.xlsx && data.xlsx.b64 ? ' <button class="secondary v-xlsx">Tải Excel có công thức</button>' : '') + '</div><nav class="tabs v-tabs" role="tablist"></nav><div class="filters v-filters"></div><div class="v-main"></div>';
     var tabsEl = host.querySelector('.v-tabs'), filEl = host.querySelector('.v-filters'), mainEl = host.querySelector('.v-main');
     function render() {
       tabsEl.innerHTML = TABS.map(function (t) { return '<button role="tab" data-vtab="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '">' + t[1] + '</button>'; }).join('');
@@ -23,6 +23,7 @@
       var ctx = V.compute(cube, S.f, { remaining: S.remaining, rankIndex: S.rankIndex });
       V[FN[S.tab] || 'brief'](mainEl, ctx); V.decorate(mainEl, ctx, S.tab);
     }
+    var xb = host.querySelector('.v-xlsx'); if (xb) xb.addEventListener('click', function () { saveXlsx(data.xlsx); });
     host.addEventListener('click', function (ev) { var b = ev.target.closest('[data-vtab]'); if (b) { S.tab = b.getAttribute('data-vtab'); render(); } });
     host.addEventListener('change', function (ev) {
       var t = ev.target, k = t.getAttribute('data-vf'), f = S.f;
@@ -37,6 +38,13 @@
     var rt; window.addEventListener('resize', function () { clearTimeout(rt); rt = setTimeout(function () { if (host.isConnected) render(); }, 250); });
     render();
   };
+
+  // File Excel đã mã hóa sẵn khi lập báo cáo (mở bằng cùng mật khẩu) – ở đây chỉ lưu nguyên file ra máy người xem
+  function saveXlsx(x) {
+    var blob = new Blob([root.TTSK.unb64(x.b64)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = x.name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 10000);
+  }
 
   /* Màn hình nhập mật khẩu → giải mã gói báo cáo → hiển thị */
   W.unlock = function (host, pkg, onOpened) {

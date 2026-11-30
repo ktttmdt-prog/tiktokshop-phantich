@@ -2,7 +2,7 @@
    Mọi dữ liệu xử lý trong trình duyệt của người dùng; không gửi lên máy chủ nào. */
 (function () {
   'use strict';
-  var K = window.TTSK, SC = window.TTSS, D = window.TTSD, I = window.TTSI, Q = window.TTSQ, R = window.TTSR, X = window.TTSX, Z = window.TTSZ, M = window.TTSM, V = window.TTSV, W = window.TTSViewer, esc = V.esc;
+  var K = window.TTSK, SC = window.TTSS, D = window.TTSD, I = window.TTSI, Q = window.TTSQ, R = window.TTSR, LX = window.TTSLX, X = window.TTSX, Z = window.TTSZ, M = window.TTSM, V = window.TTSV, W = window.TTSViewer, esc = V.esc;
   var S = { mode: null, cube: null, f: { from: '', to: '', shop: '', ent: '' }, preset: 'latest', tab: 'brief', remaining: 0, rankIndex: 0, detail: { dataset: 'ads_campaign', page: 0, q: '' }, cards: [], staffKey: null };
   var $ = function (s, el) { return (el || document).querySelector(s); }, $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -373,11 +373,19 @@
     var warn = backupBanner();
     if (FD.handle && FD.perm && FD.perm !== 'granted' && t !== 'import') warn += '<div class="banner">Thư mục dữ liệu <strong>' + esc(FD.handle.name) + '</strong> cần được cho phép đọc lại để tự nhập file mới. <button class="link" data-act="fdAllow">Cho phép đọc thư mục</button></div>';
     try {
-      if (REPORT[t]) { var c = ctx(); V[REPORT[t]](main, c); V.decorate(main, c, t); }
+      if (!D.imports.length && (REPORT[t] || t === 'detail')) { $('#filters').style.display = 'none'; renderEmpty(main); }
+      else if (REPORT[t]) { var c = ctx(); V[REPORT[t]](main, c); V.decorate(main, c, t); }
       else if (t === 'detail') renderDetail(main);
       else if (t === 'import') renderImport(main); else if (t === 'history') renderHistory(main); else if (t === 'settings') renderSettings(main);
       if (warn) main.insertAdjacentHTML('afterbegin', warn);
     } catch (e) { main.innerHTML = '<div class="nodata">Lỗi hiển thị: ' + esc(e.message) + '</div>'; console.error(e); }
+  }
+  // Máy chưa có dữ liệu: số liệu nằm trong trình duyệt của máy kế toán nên mở link này ở máy khác sẽ trống – chỉ đúng đường cho người mở
+  function renderEmpty(main) {
+    main.innerHTML = '<h2>Máy này chưa có dữ liệu</h2><div class="card"><p>Đây là trang làm việc của <strong>kế toán</strong>. Số liệu nằm trong trình duyệt của máy đã nhập, không đi theo đường link – nên mở link này ở máy khác sẽ không thấy báo cáo.</p></div><div class="mode-cards">' +
+      '<button class="mode-card" data-mode="xem"><h3>Tôi cần xem báo cáo</h3><p>Mở file báo cáo .html kế toán gửi rồi nhập mật khẩu. Máy tính hay điện thoại nào cũng xem được, tải được Excel có công thức.</p></button>' +
+      '<button class="mode-card" data-tab="settings"><h3>Tôi là kế toán, chuyển sang máy này</h3><p>Trên máy cũ: Cài đặt &amp; chia sẻ → Tải bản sao lưu (.ttsbak). Trên máy này: Khôi phục từ file sao lưu đó.</p></button>' +
+      '<button class="mode-card" data-tab="import"><h3>Tôi là kế toán, bắt đầu mới</h3><p>Nhập các file Excel/CSV xuất từ TikTok Shop và TikTok Ads.</p></button></div>';
   }
   function backupBanner() {
     if (!D.imports.length) return '';
@@ -437,7 +445,7 @@
     ['ads', 'acct', 'ord', 'stlr', 'vid', 'aff', 'booking', 'vlist', 'llist'].forEach(function (k) { out[k] = pick(k, lo); });
     out.shop = pick('shop', '0000-01-01');
     out.market = c.market || []; out.health = c.health || []; out.gmvMaxAccount = c.gmvMaxAccount || '';
-    out.mgmt = { cogsRate: c.mgmt ? c.mgmt.cogsRate : null, entries: ((c.mgmt && c.mgmt.entries) || []).filter(function (e) { return (!f.shop || !e.shop || e.shop === f.shop) && !(e.to < lo || e.from > f.to); }) };
+    out.mgmt = { cogsRate: c.mgmt ? c.mgmt.cogsRate : null, entries: ((c.mgmt && c.mgmt.entries) || []).filter(function (e) { return (!f.shop || e.shop === f.shop || (!e.shop && (c.shops || []).length <= 1)) && !(e.to < lo || e.from > f.to); }) };
     var keep = keepIn(f.from);
     var tp = {}, tc = c.topup.cols;
     c._topup.filter(keep).forEach(function (r) { var k = [r.shop, r.date, r.accountId, r.cls, r.pay, r.ok].join('|'); var a = tp[k] || (tp[k] = { shop: r.shop, date: r.date, time: r.date, accountId: r.accountId, accountName: r.accountName, type: 'Tổng trong ngày', subtype: '', status: r.ok ? 'Thành công' : 'Không thành công', moneyType: '', amount: 0, voucher: '', imp: 0, cls: r.cls, pay: r.pay, ok: r.ok }); a.amount += r.amount; });
@@ -445,14 +453,21 @@
     out.imports = (c.imports || []).filter(function (i) { return !i.rolledBack && i.from && !(i.to < f.from || i.from > f.to); }).map(function (i) { return { id: i.id, time: i.time, fileName: i.fileName, datasetLabel: i.datasetLabel, shopName: i.shopName, scope: i.scope, from: i.from, to: i.to, 'new': i['new'], dup: i.dup, update: i.update }; });
     return out;
   }
+  // Sổ Excel có công thức đi kèm báo cáo: chỉ dựng từ đúng phần số liệu tổng hợp được gửi (bản sao riêng), mã hóa bằng cùng mật khẩu
+  function leaderXlsx(data, pw) {
+    var copy = JSON.parse(JSON.stringify(data)); copy.cube = M.prepare(copy.cube);
+    return Promise.resolve(LX.build(copy)).then(function (b) { return X.encrypt(b, pw); }).then(function (enc) { return { name: 'BaoCao_LanhDao_' + data.f.from + '_' + data.f.to + '.xlsx', b64: K.b64(enc) }; });
+  }
   actions.exportLeader = function () {
-    askPassword('Gửi báo cáo cho lãnh đạo – đặt mật khẩu xem', 'Tạo 1 file <code>.html</code> đã <strong>mã hóa</strong> (AES-256). Gửi file qua Zalo/email; người nhận mở file (hoặc mở trang ứng dụng → “Lãnh đạo – xem báo cáo”) và nhập mật khẩu. Báo cáo chỉ chứa số liệu tổng hợp, không có tên/SĐT/địa chỉ khách hàng, không có mã đơn.').then(function (pw) {
+    if (!D.imports.length) { toast('Máy này chưa có dữ liệu – hãy nhập dữ liệu hoặc khôi phục bản sao lưu trước khi gửi báo cáo.', 'err'); return; }
+    askPassword('Gửi báo cáo cho lãnh đạo – đặt mật khẩu xem', 'Tạo 1 file <code>.html</code> đã <strong>mã hóa</strong> (AES-256). Gửi file qua Zalo/email; người nhận mở file (hoặc mở trang ứng dụng → “Lãnh đạo – xem báo cáo”) và nhập mật khẩu. Báo cáo chỉ chứa số liệu tổng hợp, không có tên/SĐT/địa chỉ khách hàng, không có mã đơn. Trong báo cáo có nút tải <strong>Excel có công thức</strong> (mở bằng cùng mật khẩu này). Nên đặt mật khẩu từ 12 ký tự vì file gửi đi có thể bị chuyển tiếp.').then(function (pw) {
       if (!pw) return;
-      busy(true, 'Đang mã hóa báo cáo…');
+      busy(true, 'Đang lập Excel và mã hóa báo cáo…');
       var title = 'Báo cáo TikTok Shop ' + M.fmtPeriod(S.f.from, S.f.to) + (S.f.shop ? ' – ' + M.shopName(S.cube, S.f.shop) : '');
       var data = { meta: { title: title, createdAt: K.nowStr() }, cube: shareCube(), f: { from: S.f.from, to: S.f.to, shop: S.f.shop, ent: S.f.ent }, remaining: S.remaining, rankIndex: S.rankIndex };
       var assets = ['app.css', 'js/core.js', 'js/metrics.js', 'js/charts.js', 'js/views.js', 'js/secure.js', 'js/viewer.js'];
-      return Promise.all([Z.encryptWithPassword(data, pw)].concat(assets.map(function (a) { return fetch(a).then(function (r) { if (!r.ok) throw new Error('thiếu ' + a); return r.text(); }); })))
+      return leaderXlsx(data, pw)
+        .then(function (x) { data.xlsx = x; return Promise.all([Z.encryptWithPassword(data, pw)].concat(assets.map(function (a) { return fetch(a).then(function (r) { if (!r.ok) throw new Error('thiếu ' + a); return r.text(); }); }))); })
         .then(function (r) {
           var pkg = r[0]; pkg.title = title;
           var safe = function (s) { return s.replace(/<\/script/gi, '<\\/script'); };
