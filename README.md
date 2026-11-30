@@ -13,7 +13,7 @@
 | Vai trò | Làm gì | Thấy gì |
 |---|---|---|
 | Kế toán | Nhập file, kiểm soát trùng lặp, xuất Excel có mật khẩu, lập báo cáo lãnh đạo | Toàn bộ dữ liệu trên máy mình |
-| Lãnh đạo | Mở file báo cáo `.html` đã mã hóa, nhập mật khẩu | Số liệu tổng hợp trong báo cáo được gửi |
+| Lãnh đạo | Mở file báo cáo `.html` đã mã hóa, nhập mật khẩu; tải Excel có công thức | Số liệu tổng hợp trong báo cáo được gửi |
 | Nhân sự | Mở link riêng `#gui=…`, kiểm tra file, tạo gói `.ttsgoi` mã hóa gửi kế toán | Không xem được báo cáo |
 
 Hướng dẫn chi tiết: `docs/huong_dan.html`.
@@ -26,7 +26,7 @@ docs/               trang web (GitHub Pages phục vụ từ thư mục này)
   huong_dan.html    hướng dẫn sử dụng
   kiem_thu.html     kiểm tra công thức (40 tình huống)
   js/               core, schema, store, importer, cube, metrics, views, charts,
-                    excel, excel-report, secure, viewer, app
+                    excel, excel-report, excel-leader, secure, viewer, app
   sw.js             chạy offline
 tests/
   du_lieu_kiem_thu/ file mẫu dựng sẵn, không chứa dữ liệu thật
