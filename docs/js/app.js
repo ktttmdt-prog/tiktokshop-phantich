@@ -2,7 +2,7 @@
    Mọi dữ liệu xử lý trong trình duyệt của người dùng; không gửi lên máy chủ nào. */
 (function () {
   'use strict';
-  var K = window.TTSK, SC = window.TTSS, D = window.TTSD, I = window.TTSI, Q = window.TTSQ, R = window.TTSR, LX = window.TTSLX, X = window.TTSX, Z = window.TTSZ, M = window.TTSM, V = window.TTSV, W = window.TTSViewer, esc = V.esc;
+  var K = window.TTSK, SC = window.TTSS, D = window.TTSD, I = window.TTSI, Q = window.TTSQ, R = window.TTSR, LX = window.TTSLX, X = window.TTSX, Z = window.TTSZ, M = window.TTSM, Y = window.TTSY, V = window.TTSV, W = window.TTSViewer, esc = V.esc;
   var S = { mode: null, cube: null, f: { from: '', to: '', shop: '', ent: '' }, preset: 'latest', tab: 'brief', remaining: 0, rankIndex: 0, detail: { dataset: 'ads_campaign', page: 0, q: '' }, cards: [], staffKey: null };
   var $ = function (s, el) { return (el || document).querySelector(s); }, $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -169,7 +169,7 @@
 
   // ================= KẾ TOÁN =================
   /* Thứ tự theo câu hỏi của người đọc báo cáo: bức tranh chung → doanh số → nguyên nhân → nội dung → quảng cáo → tài chính; công cụ kế toán tách riêng */
-  var TABS = [['brief', 'Bản tin điều hành'], ['shop', 'Doanh số & khách hàng'], ['growth', 'Nguồn tăng trưởng'], ['content', 'Nội dung & nhà sáng tạo'], ['overview', 'Quảng cáo – ROAS'], ['roas', 'Chiến dịch quảng cáo'], ['adsctl', 'Kiểm soát chi phí QC'], ['acc', 'Tài chính & đối chiếu'], ['-', 'Công cụ kế toán'], ['detail', 'Bảng chi tiết'], ['import', 'Nhập dữ liệu'], ['history', 'Lịch sử nhập'], ['settings', 'Cài đặt & chia sẻ']];
+  var TABS = [['brief', 'Bản tin điều hành'], ['shop', 'Doanh số & khách hàng'], ['growth', 'Nguồn tăng trưởng'], ['content', 'Nội dung & nhà sáng tạo'], ['overview', 'Quảng cáo – ROAS'], ['roas', 'Chiến dịch quảng cáo'], ['adsctl', 'Kiểm soát chi phí QC'], ['acc', 'Tài chính & đối chiếu'], ['-', 'Công cụ kế toán'], ['cycle', 'Báo cáo tuần / tháng'], ['detail', 'Bảng chi tiết'], ['import', 'Nhập dữ liệu'], ['history', 'Lịch sử nhập'], ['settings', 'Cài đặt & chia sẻ']];
   var REPORT = { brief: 'brief', shop: 'shop', growth: 'growth', content: 'content', overview: 'overview', roas: 'roas', adsctl: 'adsControl', acc: 'accounting' };
   function startAccountant() {
     S.mode = 'ketoan';
@@ -206,7 +206,9 @@
   /* Chỉ tự ghi nhận file “sạch”: nhận dạng được loại file, có kỳ, không chồng lấn kỳ, không có dòng lỗi.
      File cần quyết định (thiếu kỳ, chồng lấn, lỗi, chưa rõ shop/phạm vi) hiện thành thẻ ở tab Nhập dữ liệu để kế toán xem rồi bấm Ghi nhận.
      Mỗi lần tự nhập vẫn ghi vào Lịch sử nhập (hủy được). Nội dung file chỉ đọc trên máy này. */
-  var FD = { handle: null, perm: null, scanning: false, timer: null, session: {} };
+  var FD = { handle: null, perm: null, scanning: false, timer: null, session: {}, batch: [], done: null };
+  // Mặc định: file mới được đọc và kiểm tra sẵn, chỉ ghi vào kho số liệu sau khi kế toán bấm đồng ý cả lô
+  function fdConfirm() { return D.settings.folderConfirm !== false; }
   var FD_EXT = /\.(xlsx|xlsm|csv)$/i;
   function fdSupported() { return typeof window.showDirectoryPicker === 'function'; }
   function fdInit() {
@@ -269,6 +271,10 @@
             opts: { shopId: req.shopId, newShop: '', scope: req.scope, from: '', to: '', category: 'auto' } });
           return { bucket: 'review', msg: (p.datasetLabel || '') + ': ' + hold, session: true };
         }
+        if (fdConfirm()) {
+          FD.batch.push({ key: x.path + '|' + file.size + '|' + file.lastModified, path: x.path, uploadId: up.id, token: p.token, label: p.datasetLabel, from: p.periodFrom, to: p.periodTo, nNew: c('new'), nUpd: c('update'), nDup: c('dup'), warn: (p.warnings || []).slice(0, 4), checks: (p.checks || []).length ? (p.checks || []).every(function (k) { return k.ok; }) : null, skip: false });
+          return { bucket: 'await', msg: p.datasetLabel + ': chờ duyệt', session: true };
+        }
         return I.commit({ token: p.token, replaceConflicts: false, note: 'Tự nhập từ thư mục: ' + x.path, sender: 'Thư mục dữ liệu', user: 'Kế toán' }).then(function (r) {
           I.dropUpload(up.id);
           return { bucket: 'auto', id: r.id, msg: p.datasetLabel + ' · ' + M.fmtPeriod(r.from, r.to) + ': ' + M.fmtNum(r['new']) + ' dòng mới' + (r.update ? ', ' + M.fmtNum(r.update) + ' cập nhật' : '') + (r.dup ? ', ' + M.fmtNum(r.dup) + ' trùng bỏ qua' : '') };
@@ -279,7 +285,7 @@
   function fdScan(manual) {
     if (!FD.handle || FD.scanning || FD.perm !== 'granted') return Promise.resolve();
     FD.scanning = true;
-    var res = { time: K.nowStr(), auto: [], review: [], same: [], unknown: [], failed: [], total: 0 };
+    var res = { time: K.nowStr(), auto: [], await: [], review: [], same: [], unknown: [], failed: [], total: 0 };
     return Promise.all([fdWalk(FD.handle, '', 0, []), idbGet('folder:seen')]).then(function (r) {
       var files = r[0], seen = r[1] || {}; res.total = files.length;
       var todo = [];
@@ -297,18 +303,19 @@
       }, Promise.resolve()).then(function () { return idbSet('folder:seen', seen); });
     }).then(function () {
       FD.scanning = false; busy(false);
-      var n = res.auto.length + res.review.length + res.same.length + res.unknown.length + res.failed.length;
+      var n = res.auto.length + res.await.length + res.review.length + res.same.length + res.unknown.length + res.failed.length;
       FD.lastCheck = { time: res.time, total: res.total };
       if (n) { try { localStorage.setItem('tts-folder-last', JSON.stringify(res)); } catch (e) { } }
       if (res.auto.length) { S.cube = M.prepare(Q.build()); }
       if (n || manual) render();
-      if (res.auto.length || res.review.length) toast('Thư mục dữ liệu: tự nhập ' + res.auto.length + ' file' + (res.review.length ? ', ' + res.review.length + ' file cần xem ở tab Nhập dữ liệu' : '') + '.');
+      if (res.await.length) toast('Có ' + res.await.length + ' file mới chờ duyệt' + (res.review.length ? ', ' + res.review.length + ' file cần xem ở tab Nhập dữ liệu' : '') + '.');
+      else if (res.auto.length || res.review.length) toast('Thư mục dữ liệu: tự nhập ' + res.auto.length + ' file' + (res.review.length ? ', ' + res.review.length + ' file cần xem ở tab Nhập dữ liệu' : '') + '.');
       else if (manual) toast('Không có file mới trong thư mục (' + res.total + ' file đã kiểm tra).');
     }).catch(function (e) { FD.scanning = false; busy(false); if (e && e.name === 'NotAllowedError') { FD.perm = 'prompt'; render(); } toast('Không đọc được thư mục: ' + e.message, 'err'); });
   }
   actions.fdPick = function () {
     window.showDirectoryPicker({ id: 'tts-data', mode: 'read' }).then(function (h) {
-      FD.handle = h; FD.perm = 'granted'; FD.session = {};
+      FD.handle = h; FD.perm = 'granted'; FD.session = {}; fdClear();
       return idbSet('folder:handle', h).then(function () { toast('Đã chọn thư mục “' + h.name + '”. Đang kiểm tra file…'); fdTimer(); return fdScan(true); });
     }).catch(function (e) { if (e && e.name !== 'AbortError') toast(e.message, 'err'); });
   };
@@ -319,28 +326,133 @@
   actions.fdScan = function () { if (FD.perm !== 'granted') return actions.fdAllow(); fdScan(true); };
   actions.fdRescan = function () {
     if (!confirm('Kiểm tra lại toàn bộ file trong thư mục? Dòng đã có sẽ được nhận là trùng và bỏ qua, không cộng 2 lần.')) return;
-    FD.session = {}; idbSet('folder:seen', {}).then(function () { actions.fdScan(); });
+    FD.session = {}; fdClear(); idbSet('folder:seen', {}).then(function () { actions.fdScan(); });
   };
   actions.fdForget = function () {
     if (!confirm('Ngừng theo dõi thư mục này? Dữ liệu đã nhập vẫn giữ nguyên.')) return;
-    clearInterval(FD.timer); FD.handle = null; FD.perm = null; FD.session = {};
+    clearInterval(FD.timer); FD.handle = null; FD.perm = null; FD.session = {}; fdClear();
     Promise.all([idbSet('folder:handle', null), idbSet('folder:seen', {})]).then(function () { localStorage.removeItem('tts-folder-last'); render(); });
   };
+  function fdClear() { FD.batch.forEach(function (b) { I.discard(b.token); I.dropUpload(b.uploadId); }); FD.batch = []; }
+  /* Lô file chờ duyệt: đã đọc và kiểm tra, CHƯA ghi vào kho số liệu */
+  function fdBatchHtml() {
+    var h = '';
+    if (FD.done) h += '<div class="banner ' + (FD.done.bad ? '' : 'ok') + '">Đã ghi nhận lúc ' + esc(FD.done.time) + ': ' + FD.done.ok.length + ' file' + (FD.done.bad ? ' · <strong>' + FD.done.bad + ' file cần xem lại</strong>' : '') + '<ul class="errlist">' + FD.done.ok.concat(FD.done.err).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul></div>';
+    if (!FD.batch.length) return h;
+    h += '<div class="card"><h3>' + FD.batch.length + ' file chờ duyệt</h3><p class="small">Đã đọc và kiểm tra, <strong>chưa ghi vào số liệu</strong>. Bỏ dấu tích file nào không muốn nhận.</p><div class="tbl-wrap"><table class="tbl dense"><thead><tr><th>Nhận</th><th>File</th><th>Loại</th><th>Kỳ</th><th class="num">Mới</th><th class="num">Cập nhật</th><th class="num">Trùng</th><th>Kiểm tra</th></tr></thead><tbody>' +
+      FD.batch.map(function (b, i) {
+        return '<tr><td><input type="checkbox" data-fdi="' + i + '"' + (b.skip ? '' : ' checked') + '></td><td>' + esc(b.path) + '</td><td>' + esc(b.label) + '</td><td>' + esc(b.from ? M.fmtPeriod(b.from, b.to) : '') + '</td><td class="num">' + M.fmtNum(b.nNew) + '</td><td class="num">' + M.fmtNum(b.nUpd) + '</td><td class="num">' + M.fmtNum(b.nDup) + '</td><td>' +
+          (b.checks === true ? '<span class="ok">khớp dòng Tổng</span>' : b.checks === false ? '<span class="err">KHÔNG khớp dòng Tổng</span>' : '') + (b.warn.length ? '<ul class="errlist">' + b.warn.map(function (w) { return '<li class="warn-t">' + esc(w) + '</li>'; }).join('') + '</ul>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div><div class="form-row"><button data-act="fdApprove">Đồng ý ghi nhận</button> <button class="secondary" data-act="fdReject">Không nhận lô này</button></div><p class="small muted">Ghi nhận xong vẫn hủy được từng file ở Lịch sử nhập.</p></div>';
+    return h;
+  }
+  actions.fdApprove = function () {
+    var todo = FD.batch.filter(function (b) { return !b.skip; }), skip = FD.batch.filter(function (b) { return b.skip; });
+    if (!todo.length) { toast('Chưa chọn file nào để ghi nhận.', 'err'); return; }
+    busy(true, 'Đang ghi nhận ' + todo.length + ' file…');
+    var out = { time: K.nowStr().slice(11), ok: [], err: [], bad: 0 };
+    idbGet('folder:seen').then(function (seen) {
+      seen = seen || {};
+      return todo.reduce(function (pr, b) {
+        return pr.then(function () {
+          return I.commit({ token: b.token, replaceConflicts: false, note: 'Duyệt từ thư mục: ' + b.path, sender: 'Thư mục dữ liệu', user: 'Kế toán' });
+        }).then(function (r) {
+          seen[b.key] = { st: 'auto', t: out.time, id: r.id };
+          out.ok.push('#' + r.id + ' ' + b.path + ': ' + M.fmtNum(r['new']) + ' mới' + (r.update ? ', ' + M.fmtNum(r.update) + ' cập nhật' : '') + (r.conflictSkipped ? ' – ' + M.fmtNum(r.conflictSkipped) + ' dòng CHỒNG KỲ không được ghi (trùng kỳ với file khác trong lô)' : ''));
+          if (r.conflictSkipped) out.bad++;
+        }).catch(function (e) { out.bad++; out.err.push(b.path + ': ' + e.message); }).then(function () { I.dropUpload(b.uploadId); });
+      }, Promise.resolve()).then(function () { return idbSet('folder:seen', seen); });
+    }).then(function () { skip.forEach(function (b) { I.discard(b.token); I.dropUpload(b.uploadId); }); FD.batch = []; FD.done = out; busy(false); rebuild(); toast('Đã ghi nhận ' + out.ok.length + ' file.' + (out.bad ? ' Có ' + out.bad + ' file cần xem lại.' : '')); })
+      .catch(function (e) { busy(false); toast(e.message, 'err'); });
+  };
+  actions.fdReject = function () { if (!confirm('Không nhận ' + FD.batch.length + ' file này? Số liệu giữ nguyên. Muốn xem lại: mở lại trang hoặc bấm “Kiểm tra lại toàn bộ”.')) return; fdClear(); render(); };
+  document.addEventListener('change', function (ev) {
+    var t = ev.target, i = t.getAttribute && t.getAttribute('data-fdi');
+    if (i != null && FD.batch[i]) FD.batch[i].skip = !t.checked;
+    else if (t.id === 'fdConfirm') { D.settings.folderConfirm = t.checked; D.saveMeta().then(function () { toast(t.checked ? 'File mới sẽ chờ duyệt.' : 'File sạch sẽ được tự ghi nhận, không hỏi.'); }); }
+  });
+
+  // ================= BÁO CÁO TUẦN / THÁNG =================
+  /* Hai chốt duyệt trong ứng dụng: (1) ghi nhận lô file, (2) lập báo cáo. Chốt thứ ba – gửi cho lãnh đạo – do kế toán tự bấm gửi. */
+  var CY = { kind: 'week', i: 0, shop: '', ack: false, msg: '' };
+  function cyF() { var p = Y.list(CY.kind, K.today(), CY.kind === 'week' ? 9 : 13)[CY.i]; return { from: p.from, to: p.to, shop: CY.shop, ent: '' }; }
+  function cyTotals(f) { return (D.settings.cycleTotals || {})[Y.totalKey(f)] || {}; }
+  function cyControls(f) { var t = cyTotals(f); return f.ent ? [] : Y.TOTALS.filter(function (x) { return typeof t[x.k] === 'number'; }).map(function (x) { return { k: x.k, label: x.label, v: t[x.k] }; }); }
+  function cyCompare(f) {
+    var v = Y.totals(S.cube, f), t = cyTotals(f);
+    return Y.TOTALS.map(function (x) { var a = v[x.k], b = t[x.k], has = typeof b === 'number'; return { k: x.k, label: x.label, app: a, scr: has ? b : null, st: !has ? '' : a == null ? 'bad' : Math.abs(a - b) <= 1 ? 'ok' : 'bad' }; });
+  }
+  var CY_ST = { ok: ['good', '✓', 'Đủ'], miss: ['bad', '!', 'Thiếu ngày'], none: ['bad', '✗', 'Chưa có'], cut: ['warn', '!', 'Lệch kỳ'] };
+  function renderCycle(main) {
+    var f = cyF(), chk = Y.check(S.cube, f, CY.kind, K.today()), cmp = cyCompare(f), bad = cmp.filter(function (x) { return x.st === 'bad'; }), shops = S.cube.shops || [];
+    var h = '<h2>Báo cáo tuần / tháng cho lãnh đạo</h2><div class="card form"><div class="form-row"><label>Loại báo cáo<select id="cyKind"><option value="week"' + (CY.kind === 'week' ? ' selected' : '') + '>Báo cáo tuần (T2 – CN)</option><option value="month"' + (CY.kind === 'month' ? ' selected' : '') + '>Báo cáo tháng</option></select></label>' +
+      '<label>Kỳ<select id="cyPer">' + Y.list(CY.kind, K.today(), CY.kind === 'week' ? 9 : 13).map(function (p, i) { return '<option value="' + i + '"' + (i === CY.i ? ' selected' : '') + '>' + esc(Y.label(p.from, p.to)) + '</option>'; }).join('') + '</select></label>' +
+      (shops.length > 1 ? '<label>Shop<select id="cyShop"><option value="">Tất cả shop (gộp)</option>' + shops.map(function (s) { return '<option value="' + esc(s.id) + '"' + (CY.shop === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></label>' : '') + '</div></div>';
+    // bước 1
+    h += '<h3>Bước 1 – Đủ file chưa?</h3><div class="tbl-wrap"><table class="tbl dense"><thead><tr><th>Nguồn</th><th>Dùng cho</th><th>Tình trạng</th><th>Cần tải</th></tr></thead><tbody>' + chk.rows.map(function (r) {
+      var s = r.st === 'ok' ? CY_ST.ok : r.need === 'opt' ? ['na', '–', r.st === 'miss' ? 'Thiếu ngày' : 'Chưa có (không bắt buộc)'] : CY_ST[r.st];
+      return '<tr><td><strong>' + esc(r.label) + '</strong>' + (r.shop ? ' <span class="muted small">' + esc(r.shop) + '</span>' : '') + '</td><td class="small muted">' + esc(r.use) + '</td><td><span class="badge ' + s[0] + '"><span aria-hidden="true">' + s[1] + '</span>' + s[2] + '</span>' + (r.partial.length ? '<div class="small warn-t">có ngày chưa kết thúc</div>' : '') + '</td><td class="small">' +
+        (r.st === 'ok' ? '' : esc(r.todo.map(Y.fmtRange).join('; ')) + (r.cut.length ? '<div class="warn-t">Đã có file ' + esc(r.cut.map(Y.fmtRange).join('; ')) + ' nhưng vắt ra ngoài kỳ nên không tính được.</div>' : '') + '<div class="muted">' + esc(r.how) + '</div>') + '</td></tr>';
+    }).join('') + '</tbody></table></div>' + chk.warn.map(function (w) { return '<div class="banner">' + esc(w) + '</div>'; }).join('') +
+      '<div class="form-row"><button class="secondary" data-act="cyCopy">Chép danh sách cần tải</button>' + (FD.handle ? ' <button class="secondary" data-act="fdScan">Kiểm tra thư mục dữ liệu</button>' : ' <button class="secondary" data-tab="import">Cài thư mục dữ liệu</button>') + '</div>';
+    // bước 2
+    h += '<h3>Bước 2 – Duyệt ghi nhận file mới</h3>' + (fdBatchHtml() || '<p class="small muted">Không có file nào đang chờ duyệt.</p>') + (S.cards.length ? '<p class="small"><button class="link" data-tab="import">' + S.cards.length + ' thẻ ở tab Nhập dữ liệu</button> cần xem riêng (thiếu kỳ, chồng kỳ, dòng lỗi).</p>' : '');
+    // bước 3
+    h += '<h3>Bước 3 – Đối chiếu số tổng trên TikTok</h3><p class="small">Ghi số tổng nhìn thấy trên màn hình TikTok của <strong>đúng kỳ ' + esc(Y.label(f.from, f.to)) + '</strong>. Đây là chỗ bắt lỗi tải thiếu file. Để trống nếu không đối chiếu.</p><div class="tbl-wrap"><table class="tbl dense"><thead><tr><th>Chỉ tiêu</th><th class="num">Trong ứng dụng</th><th>Trên màn hình TikTok</th><th class="num">Chênh lệch</th><th>Kết quả</th></tr></thead><tbody>' + cmp.map(function (x) {
+      return '<tr><td>' + esc(x.label) + '</td><td class="num">' + (x.app == null ? 'Chưa có số liệu' : M.fmtNum(x.app)) + '</td><td><input data-cyt="' + x.k + '" inputmode="numeric" value="' + (x.scr == null ? '' : M.fmtNum(x.scr)) + '" placeholder="vd: 1.234.567"></td><td class="num">' + (x.scr == null || x.app == null ? '' : M.fmtNum(x.app - x.scr)) + '</td><td>' + (x.st === 'ok' ? '<span class="badge good"><span aria-hidden="true">✓</span>Khớp</span>' : x.st === 'bad' ? '<span class="badge bad"><span aria-hidden="true">✗</span>Lệch</span>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+    // bước 4
+    var issues = chk.missReq.map(function (r) { return r.label + (r.shop ? ' – ' + r.shop : '') + ': ' + CY_ST[r.st][2].toLowerCase() + ' ' + r.todo.map(Y.fmtRange).join('; '); }).concat(bad.map(function (x) { return x.label + ': lệch so với màn hình TikTok'; }));
+    if (FD.batch.length) issues.unshift(FD.batch.length + ' file chờ duyệt chưa được ghi nhận');
+    if (!chk.ended) issues.push('kỳ chưa kết thúc');
+    CY.issues = issues;
+    h += '<h3>Bước 4 – Duyệt lập báo cáo</h3>' + (issues.length ? '<div class="banner"><strong>Còn ' + issues.length + ' điểm cần xử lý:</strong><ul class="errlist">' + issues.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><label class="chk"><input type="checkbox" id="cyAck"' + (CY.ack ? ' checked' : '') + '> Tôi đã xem và vẫn đồng ý lập báo cáo</label></div>' : '<div class="banner ok">Đủ nguồn bắt buộc' + (cmp.some(function (x) { return x.st === 'ok'; }) ? ', số tổng khớp' : '') + '. Sẵn sàng lập báo cáo.</div>') +
+      '<div class="form-row"><button class="secondary" data-act="cyView">Xem trước</button> <button data-act="cyRun">Đồng ý – lập báo cáo ' + esc(Y.label(f.from, f.to)) + '</button></div>' +
+      (CY.msg ? '<h3>Bước 5 – Gửi cho lãnh đạo</h3><p class="small">Đính kèm file vừa tải về. Mật khẩu báo qua kênh khác, không viết trong thư.</p><textarea id="cyMsg" rows="7" readonly>' + esc(CY.msg) + '</textarea><div class="form-row"><button class="secondary" data-act="cyCopyMsg">Chép nội dung thư</button></div>' : '');
+    main.innerHTML = h;
+  }
+  document.addEventListener('change', function (ev) {
+    if (S.mode !== 'ketoan' || S.tab !== 'cycle') return;
+    var t = ev.target, k = t.getAttribute('data-cyt');
+    if (t.id === 'cyKind') { CY.kind = t.value; CY.i = 0; } else if (t.id === 'cyPer') CY.i = +t.value || 0; else if (t.id === 'cyShop') CY.shop = t.value;
+    else if (t.id === 'cyAck') { CY.ack = t.checked; return; }
+    else if (k) {
+      var s = t.value.trim().replace(/\s|đ|₫|VND/gi, ''), neg = /^[-−(]/.test(s), n = Number(s.replace(/[^\d]/g, '')); // màn hình Cost hiện số âm → lấy độ lớn
+      var all = D.settings.cycleTotals = D.settings.cycleTotals || {}, key = Y.totalKey(cyF()), o = all[key] = all[key] || {};
+      if (!s) delete o[k]; else if (isFinite(n)) o[k] = neg && k !== 'cost' ? -n : n;
+      D.saveMeta(); render(); return;
+    } else return;
+    CY.ack = false; CY.msg = ''; render();
+  });
+  function copyText(s, ok) { (navigator.clipboard ? navigator.clipboard.writeText(s) : Promise.reject()).then(function () { toast(ok); }, function () { prompt('Chép nội dung:', s); }); }
+  actions.cyCopy = function () { copyText(Y.todoText(Y.check(S.cube, cyF(), CY.kind, K.today())), 'Đã chép danh sách cần tải.'); };
+  actions.cyCopyMsg = function () { copyText(CY.msg, 'Đã chép nội dung thư.'); };
+  actions.cyView = function () { var f = cyF(); S.f = f; S.preset = 'custom'; S.tab = 'brief'; render(); window.scrollTo(0, 0); };
+  actions.cyRun = function () {
+    if (CY.issues.length && !CY.ack) { toast('Còn ' + CY.issues.length + ' điểm chưa xử lý. Xử lý xong, hoặc tích “Tôi đã xem và vẫn đồng ý lập báo cáo”.', 'err'); return; }
+    var f = cyF(); S.f = f; S.preset = 'custom';
+    sendLeader(function (file) {
+      CY.msg = 'Kính gửi Ban lãnh đạo,\n\nEm gửi báo cáo ' + Y.label(f.from, f.to) + ' kênh TikTok Shop (file ' + file + ').\nMở file trên máy tính hoặc điện thoại, nhập mật khẩu để xem; trong báo cáo có nút “Tải Excel có công thức” để kiểm tra lại số liệu. Mật khẩu em báo riêng.' + (CY.issues.length ? '\n\nLưu ý: số liệu kỳ này còn thiếu hoặc tạm tính – ' + CY.issues.join('; ') + '.' : '') + '\n\nTrân trọng.';
+      render();
+    });
+  };
+
   function fdPanel() {
     var h = '<div class="card fd"><h3>Thư mục dữ liệu – bỏ file vào là tự nhập</h3>';
     if (!fdSupported()) return h + '<p class="small">Trình duyệt này chưa hỗ trợ đọc thư mục. Dùng Chrome hoặc Edge trên máy tính (hoặc ứng dụng đã cài) để bật tính năng này; vẫn có thể chọn file thủ công ở dưới.</p></div>';
     if (!FD.handle) return h + '<p class="small">Chọn một thư mục trên máy (vd. <code>37. TIKTOK\\DU LIEU TIKTOK</code>) và đặt Chrome lưu file xuất từ TikTok vào đó. Mỗi lần mở ứng dụng, và mỗi phút khi đang mở, ứng dụng tự đọc file mới: file đủ thông tin được ghi nhận ngay, file cần quyết định hiện thành thẻ bên dưới.</p>' +
       '<div class="form-row"><button data-act="fdPick">Chọn thư mục dữ liệu</button></div><p class="small muted">Ứng dụng chỉ xin quyền <strong>đọc</strong> thư mục; không sửa, không xóa file và không gửi file đi đâu.</p></div>';
     var last = null; try { last = JSON.parse(localStorage.getItem('tts-folder-last') || 'null'); } catch (e) { }
+    h += fdBatchHtml() + '<label class="chk small"><input type="checkbox" id="fdConfirm"' + (fdConfirm() ? ' checked' : '') + '> Hỏi tôi duyệt trước khi ghi nhận file trong thư mục (nên bật)</label>';
     h += '<p>Đang theo dõi thư mục <strong>' + esc(FD.handle.name) + '</strong>' + (FD.perm === 'granted' ? ' · <span class="ok">đang tự kiểm tra mỗi phút</span>' : ' · <span class="warn-t">cần cho phép đọc lại</span>') + (FD.lastCheck ? '<span class="muted small"> · kiểm tra lúc ' + esc(FD.lastCheck.time.slice(11)) + ', ' + FD.lastCheck.total + ' file</span>' : '') + '</p>';
     h += '<div class="form-row">' + (FD.perm === 'granted' ? '<button data-act="fdScan">Kiểm tra file mới ngay</button>' : '<button data-act="fdAllow">Cho phép đọc thư mục</button>') +
       ' <button class="secondary" data-act="fdPick">Đổi thư mục</button> <button class="link" data-act="fdRescan">Kiểm tra lại toàn bộ</button> <button class="link" data-act="fdForget">Ngừng theo dõi</button></div>';
     if ((D.settings.shops || []).length > 1) h += '<div class="form-row small"><label>Shop mặc định cho file trong thư mục<select id="fdShop"><option value="">— chưa chọn (file sẽ chờ chọn shop) —</option>' + D.settings.shops.map(function (s) { return '<option value="' + esc(s.id) + '"' + (D.settings.folderShop === s.id ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></label><span class="hint">Hoặc đặt file vào thư mục con trùng tên shop.</span></div>';
     if ((D.settings.scopes || []).length > 1) h += '<p class="small muted">File Video thuộc phạm vi khác “Tất cả kênh”: đặt vào thư mục con trùng tên phạm vi (' + D.settings.scopes.map(esc).join(', ') + ').</p>';
     if (last) {
-      var grp = [['auto', 'Đã tự nhập', 'ok'], ['review', 'Cần xem (thẻ bên dưới)', 'warn-t'], ['same', 'Đã có đủ, bỏ qua', 'muted'], ['unknown', 'Không phải file TikTok', 'muted'], ['failed', 'Không đọc được', 'err']];
+      var grp = [['auto', 'Đã tự nhập', 'ok'], ['await', 'Chờ duyệt', 'warn-t'], ['review', 'Cần xem (thẻ bên dưới)', 'warn-t'], ['same', 'Đã có đủ, bỏ qua', 'muted'], ['unknown', 'Không phải file TikTok', 'muted'], ['failed', 'Không đọc được', 'err']];
       h += '<details' + (last.auto.length || last.review.length || last.failed.length ? ' open' : '') + '><summary>Lần có file mới gần nhất: ' + esc(last.time) + '</summary><ul class="errlist">' +
-        grp.map(function (g) { return last[g[0]].map(function (x) { return '<li><span class="' + g[2] + '">' + g[1] + '</span> · ' + esc(x.path) + (x.msg ? ' – ' + esc(x.msg) : '') + (x.id ? ' (lần nhập #' + x.id + ')' : '') + '</li>'; }).join(''); }).join('') + '</ul></details>';
+        grp.map(function (g) { return (last[g[0]] || []).map(function (x) { return '<li><span class="' + g[2] + '">' + g[1] + '</span> · ' + esc(x.path) + (x.msg ? ' – ' + esc(x.msg) : '') + (x.id ? ' (lần nhập #' + x.id + ')' : '') + '</li>'; }).join(''); }).join('') + '</ul></details>';
     }
     return h + '</div>';
   }
@@ -367,14 +479,16 @@
     var t = S.tab, main = $('#main');
     $('#tabs').style.display = '';
     $('#tabs').innerHTML = TABS.map(function (x) { return x[0] === '-' ? '<span class="tab-sep" role="separator">' + esc(x[1]) + '</span>' : '<button role="tab" data-tab="' + x[0] + '" aria-selected="' + (t === x[0]) + '"' + (REPORT[x[0]] ? '' : ' class="tab-tool"') + '>' + esc(x[1]) + '</button>'; }).join('');
-    var noF = t === 'import' || t === 'history' || t === 'settings';
+    var noF = t === 'cycle' || t === 'import' || t === 'history' || t === 'settings';
     $('#filters').style.display = noF ? 'none' : ''; if (!noF) renderFilters();
     if (window.TTSC) window.TTSC.hideTip();
     var warn = backupBanner();
     if (FD.handle && FD.perm && FD.perm !== 'granted' && t !== 'import') warn += '<div class="banner">Thư mục dữ liệu <strong>' + esc(FD.handle.name) + '</strong> cần được cho phép đọc lại để tự nhập file mới. <button class="link" data-act="fdAllow">Cho phép đọc thư mục</button></div>';
+    if (FD.batch.length && t !== 'import' && t !== 'cycle') warn += '<div class="banner">Có <strong>' + FD.batch.length + ' file mới</strong> trong thư mục dữ liệu đang chờ duyệt. <button class="link" data-tab="cycle">Xem và duyệt</button></div>';
     try {
-      if (!D.imports.length && (REPORT[t] || t === 'detail')) { $('#filters').style.display = 'none'; renderEmpty(main); }
+      if (!D.imports.length && (REPORT[t] || t === 'detail' || (t === 'cycle' && !FD.batch.length))) { $('#filters').style.display = 'none'; renderEmpty(main); }
       else if (REPORT[t]) { var c = ctx(); V[REPORT[t]](main, c); V.decorate(main, c, t); }
+      else if (t === 'cycle') renderCycle(main);
       else if (t === 'detail') renderDetail(main);
       else if (t === 'import') renderImport(main); else if (t === 'history') renderHistory(main); else if (t === 'settings') renderSettings(main);
       if (warn) main.insertAdjacentHTML('afterbegin', warn);
@@ -458,13 +572,15 @@
     var copy = JSON.parse(JSON.stringify(data)); copy.cube = M.prepare(copy.cube);
     return Promise.resolve(LX.build(copy)).then(function (b) { return X.encrypt(b, pw); }).then(function (enc) { return { name: 'BaoCao_LanhDao_' + data.f.from + '_' + data.f.to + '.xlsx', b64: K.b64(enc) }; });
   }
-  actions.exportLeader = function () {
+  actions.exportLeader = function () { sendLeader(); };
+  function sendLeader(onDone) {
     if (!D.imports.length) { toast('Máy này chưa có dữ liệu – hãy nhập dữ liệu hoặc khôi phục bản sao lưu trước khi gửi báo cáo.', 'err'); return; }
     askPassword('Gửi báo cáo cho lãnh đạo – đặt mật khẩu xem', 'Tạo 1 file <code>.html</code> đã <strong>mã hóa</strong> (AES-256). Gửi file qua Zalo/email; người nhận mở file (hoặc mở trang ứng dụng → “Lãnh đạo – xem báo cáo”) và nhập mật khẩu. Báo cáo chỉ chứa số liệu tổng hợp, không có tên/SĐT/địa chỉ khách hàng, không có mã đơn. Trong báo cáo có nút tải <strong>Excel có công thức</strong> (mở bằng cùng mật khẩu này). Nên đặt mật khẩu từ 12 ký tự vì file gửi đi có thể bị chuyển tiếp.').then(function (pw) {
       if (!pw) return;
       busy(true, 'Đang lập Excel và mã hóa báo cáo…');
-      var title = 'Báo cáo TikTok Shop ' + M.fmtPeriod(S.f.from, S.f.to) + (S.f.shop ? ' – ' + M.shopName(S.cube, S.f.shop) : '');
-      var data = { meta: { title: title, createdAt: K.nowStr() }, cube: shareCube(), f: { from: S.f.from, to: S.f.to, shop: S.f.shop, ent: S.f.ent }, remaining: S.remaining, rankIndex: S.rankIndex };
+      var kind = Y.kind(S.f.from, S.f.to), fname = 'BaoCao_LanhDao_' + (kind === 'week' ? 'Tuan_' : kind === 'month' ? 'Thang_' : '') + S.f.from + '_' + S.f.to + '.html';
+      var title = (kind === 'week' ? 'Báo cáo tuần TikTok Shop ' : kind === 'month' ? 'Báo cáo tháng TikTok Shop ' : 'Báo cáo TikTok Shop ') + M.fmtPeriod(S.f.from, S.f.to) + (S.f.shop ? ' – ' + M.shopName(S.cube, S.f.shop) : '');
+      var data = { meta: { title: title, createdAt: K.nowStr(), kind: kind }, controls: cyControls(S.f), cube: shareCube(), f: { from: S.f.from, to: S.f.to, shop: S.f.shop, ent: S.f.ent }, remaining: S.remaining, rankIndex: S.rankIndex };
       var assets = ['app.css', 'js/core.js', 'js/metrics.js', 'js/charts.js', 'js/views.js', 'js/secure.js', 'js/viewer.js'];
       return leaderXlsx(data, pw)
         .then(function (x) { data.xlsx = x; return Promise.all([Z.encryptWithPassword(data, pw)].concat(assets.map(function (a) { return fetch(a).then(function (r) { if (!r.ok) throw new Error('thiếu ' + a); return r.text(); }); }))); })
@@ -475,11 +591,12 @@
             '<header class="top"><div class="brand"><span class="logo" aria-hidden="true">◆</span><div><div class="app-title">' + esc(title) + '</div><div class="lan">Báo cáo đã mã hóa – nhập mật khẩu để xem. Mở được khi không có mạng.</div></div></div></header><main><div id="viewer"></div></main>' +
             '<script type="application/json" id="tts-pkg">' + JSON.stringify(pkg).replace(/</g, '\\u003c') + '</script>' +
             r.slice(2).map(function (js) { return '<script>' + safe(js) + '</script>'; }).join('') + '</body></html>';
-          busy(false); download(html, 'BaoCao_LanhDao_' + S.f.from + '_' + S.f.to + '.html', 'text/html;charset=utf-8');
+          busy(false); download(html, fname, 'text/html;charset=utf-8');
           toast('Đã tạo báo cáo mã hóa – gửi file .html cho lãnh đạo, báo mật khẩu qua kênh riêng.');
+          if (onDone) onDone(fname);
         });
     }).catch(function (e) { busy(false); toast(e.message, 'err'); });
-  };
+  }
 
   // ----- Bảng chi tiết -----
   function renderDetail(main) {

@@ -24,8 +24,8 @@ Hướng dẫn chi tiết: `docs/huong_dan.html`.
 docs/               trang web (GitHub Pages phục vụ từ thư mục này)
   index.html        ứng dụng
   huong_dan.html    hướng dẫn sử dụng
-  kiem_thu.html     kiểm tra công thức (40 tình huống)
-  js/               core, schema, store, importer, cube, metrics, views, charts,
+  kiem_thu.html     kiểm tra công thức (56 tình huống)
+  js/               core, schema, store, importer, cube, metrics, cycle, views, charts,
                     excel, excel-report, excel-leader, secure, viewer, app
   sw.js             chạy offline
 tests/
