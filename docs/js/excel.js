@@ -4,7 +4,7 @@
   var K = root.TTSK, X = {};
   X.S = { Text: 0, Header: 1, Money: 2, Int: 2, Num2: 3, Pct: 4, Title: 5, Note: 6, Plain: 7, Num4: 8, Date: 9, TotText: 10, TotMoney: 11, TotNum2: 12, TotPct: 13, InMoney: 14, InNum2: 15, Bold: 16, Section: 17, DateTime: 18 };
   // kiểu dùng cho sổ báo cáo lãnh đạo (nối tiếp sau kiểu cũ – không đổi số thứ tự kiểu đã có)
-  var MORE = { Cover: 19, CoverSub: 20, KpiLabel: 21, KpiMoney: 22, KpiNum2: 23, KpiPct: 24, KpiChg: 25, KpiPt: 26, Wrap: 27, Center: 28, Chg: 29, Neg: 30, TotNeg: 31, Pct1: 32, TotPct1: 33, Indent: 34, NegSub: 35, Sign: 36, SignNote: 37, InDate: 38, InText: 39, Month: 40, Verdict: 41, TotChg: 42, Body: 43, CenterBold: 44, InPct: 45, HeadC: 46, Diff: 47 };
+  var MORE = { Cover: 19, CoverSub: 20, KpiLabel: 21, KpiMoney: 22, KpiNum2: 23, KpiPct: 24, KpiChg: 25, KpiPt: 26, Wrap: 27, Center: 28, Chg: 29, Neg: 30, TotNeg: 31, Pct1: 32, TotPct1: 33, Indent: 34, NegSub: 35, Sign: 36, SignNote: 37, InDate: 38, InText: 39, Month: 40, Verdict: 41, TotChg: 42, Body: 43, CenterBold: 44, InPct: 45, HeadC: 46, Diff: 47, KpiDay: 48, KpiText: 49 };
   Object.keys(MORE).forEach(function (k) { X.S[k] = MORE[k]; });
   X.col = function (i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
   function esc(s) { return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -58,7 +58,7 @@
       '<font><i/><sz val="9"/><color rgb="FF5B6B7B"/><name val="Arial"/></font>';             // 12
     var fills = '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F6FA"/><bgColor indexed="64"/></patternFill></fill>'; // 5
     var fmts = '<numFmt numFmtId="169" formatCode="+0.0%;\\-0.0%;0.0%"/><numFmt numFmtId="170" formatCode="#,##0_);[Red]\\(#,##0\\)"/><numFmt numFmtId="171" formatCode="0.0%"/><numFmt numFmtId="172" formatCode="mm/yyyy"/>' +
-      '<numFmt numFmtId="173" formatCode="&quot;so kỳ trước &quot;+0.0%;&quot;so kỳ trước &quot;\\-0.0%;&quot;bằng kỳ trước&quot;"/><numFmt numFmtId="174" formatCode="&quot;chênh &quot;+0.0&quot; điểm %&quot;;&quot;chênh &quot;\\-0.0&quot; điểm %&quot;;&quot;bằng kỳ trước&quot;"/><numFmt numFmtId="175" formatCode="#,##0_);\\(#,##0\\)"/>';
+      '<numFmt numFmtId="173" formatCode="&quot;so kỳ trước &quot;+0.0%;&quot;so kỳ trước &quot;\\-0.0%;&quot;bằng kỳ trước&quot;"/><numFmt numFmtId="174" formatCode="&quot;chênh &quot;+0.0&quot; điểm %&quot;;&quot;chênh &quot;\\-0.0&quot; điểm %&quot;;&quot;bằng kỳ trước&quot;"/><numFmt numFmtId="175" formatCode="#,##0_);\\(#,##0\\)"/><numFmt numFmtId="176" formatCode="+0.0%&quot;/ngày so kỳ trước&quot;;\\-0.0%&quot;/ngày so kỳ trước&quot;;&quot;bằng kỳ trước&quot;"/>';
     var mid = 'horizontal="center" vertical="center"', midW = mid + ' wrapText="1"';
     var xfs = [
       xf(0, 6, 2, 0, 'vertical="center" indent="1"'), xf(0, 7, 2, 0, 'vertical="center" indent="1"'),
@@ -67,9 +67,9 @@
       xf(0, 0, 0, 1, 'vertical="top" wrapText="1"'), xf(0, 0, 0, 1, mid), xf(169, 0, 0, 1, 'horizontal="right"'), xf(175, 0, 0, 1, 'horizontal="right"'), xf(170, 4, 3, 1, 'horizontal="right"'), xf(171, 0, 0, 1, 'horizontal="right"'), xf(171, 4, 3, 1, 'horizontal="right"'),
       xf(0, 11, 0, 1, 'indent="2"'), xf(175, 11, 0, 1, 'horizontal="right"'), xf(0, 4, 0, 0, mid), xf(0, 12, 0, 0, mid), xf(167, 4, 4, 1, ''), xf(0, 4, 4, 1, ''), xf(172, 0, 0, 1, 'horizontal="left"'),
       xf(0, 4, 5, 1, midW), xf(169, 4, 3, 1, 'horizontal="right"'), xf(0, 0, 0, 0, 'vertical="top" wrapText="1"'), xf(0, 4, 0, 1, mid), xf(171, 4, 4, 1, ''),
-      xf(0, 1, 2, 1, midW), xf(170, 0, 0, 1, 'horizontal="right"')
+      xf(0, 1, 2, 1, midW), xf(170, 0, 0, 1, 'horizontal="right"'), xf(176, 10, 5, 2, mid), xf(0, 10, 5, 2, mid + ' shrinkToFit="1"')
     ];
-    STYLES = STYLES.replace('<numFmts count="5">', '<numFmts count="12">').replace('</numFmts>', fmts + '</numFmts>')
+    STYLES = STYLES.replace('<numFmts count="5">', '<numFmts count="13">').replace('</numFmts>', fmts + '</numFmts>')
       .replace('<fonts count="6">', '<fonts count="13">').replace('</fonts>', fonts + '</fonts>')
       .replace('<fills count="5">', '<fills count="6">').replace('</fills>', fills + '</fills>')
       .replace('<borders count="2">', '<borders count="3">').replace('</borders>', '<border><left style="thick"><color rgb="FFFFFFFF"/></left><right style="thick"><color rgb="FFFFFFFF"/></right><top/><bottom/></border></borders>')

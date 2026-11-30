@@ -87,6 +87,8 @@
     // thiếu một Business Center: số tài khoản quảng cáo ít hơn kỳ trước
     var pp = M.prevPeriod(f.from, f.to), acc = function (p) { var s = {}; (cube._acct || []).forEach(function (r) { if ((!f.shop || r.shop === f.shop) && r.from >= p.from && r.to <= p.to && r.amount) s[r.accountId] = 1; }); return Object.keys(s).length; }, a1 = acc(f), a0 = acc(pp);
     if (a1 && a0 && a1 < a0) out.warn.push('File Cost kỳ này chỉ có ' + a1 + ' tài khoản quảng cáo, kỳ trước có ' + a0 + ': kiểm tra đã tải đủ các Business Center chưa.');
+    var ra = M.reconcile(cube, f, null).acct, ad = M.ads(cube, { from: f.from, to: f.to, shop: f.shop, ent: '' });
+    if (ra.n && ra.amount > 0 && ad.n && ad.cost / ra.amount < 0.95) out.warn.push('Báo cáo chiến dịch mới phủ ' + Math.round(ad.cost / ra.amount * 100) + '% chi phí theo file Cost (' + M.fmtMoney(ad.cost) + ' / ' + M.fmtMoney(ra.amount) + '): ROAS chỉ phản ánh phần này. Cần tải thêm báo cáo GMV Max hoặc báo cáo tùy chỉnh của các tài khoản còn lại.');
     out.missReq = out.rows.filter(function (r) { return r.need === 'req' && r.st !== 'ok'; });
     out.missOpt = out.rows.filter(function (r) { return r.need === 'opt' && r.st !== 'ok'; });
     out.ready = !out.missReq.length;
