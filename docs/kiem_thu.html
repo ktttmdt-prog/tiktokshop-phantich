@@ -11,6 +11,7 @@
 <main><div id="sum"></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>#</th><th>Tình huống</th><th>Chỉ tiêu</th><th>Mong đợi</th><th>Thực tế</th><th>Kết quả</th></tr></thead><tbody id="out"></tbody></table></div></main>
 <script src="js/metrics.js"></script>
 <script src="js/charts.js"></script>
+<script src="js/cycle.js"></script>
 <script src="js/views.js"></script>
 <script>
 (function () {
@@ -97,6 +98,30 @@
   check(G7, 'Tiền', '2.957.705.618 đ', M.fmtMoney(2957705618));
   check(G7, 'Làm tròn nửa lên', '11.298', M.fmtNum(11297.5, 0));
   check(G7, 'Số âm', '-1.234', M.fmtNum(-1234, 0));
+
+  // Chu kỳ báo cáo tuần / tháng
+  var Y = TTSY, G8 = 'Báo cáo tuần / tháng', J = function (x) { return x.map(function (r) { return r.from + '~' + r.to; }).join(' '); };
+  check(G8, 'Tuần của 30/11/2026 (thứ Hai)', '2026-11-30~2026-12-06', J([Y.week('2026-11-30')]));
+  check(G8, 'Tuần của Chủ nhật 29/11/2026', '2026-11-23~2026-11-29', J([Y.week('2026-11-29')]));
+  check(G8, 'Tuần đã xong gần nhất, tính tại 30/11/2026', '2026-11-23~2026-11-29', J(Y.list('week', '2026-11-30', 1)));
+  check(G8, 'Tháng đã xong gần nhất, tính tại 03/01/2027', '2026-12-01~2026-12-31', J(Y.list('month', '2027-01-03', 1)));
+  check(G8, 'Tuần vắt qua 2 tháng chia 2 ô kỳ', '2026-11-30~2026-11-30 2026-12-01~2026-12-06', J(Y.cells('2026-11-30', '2026-12-06')));
+  check(G8, 'Các ô kỳ của tháng 11/2026', '2026-11-01~2026-11-01 2026-11-02~2026-11-08 2026-11-09~2026-11-15 2026-11-16~2026-11-22 2026-11-23~2026-11-29 2026-11-30~2026-11-30', J(Y.cells('2026-11-01', '2026-11-30')));
+  check(G8, 'Tuần so với tuần liền trước', '2026-11-16~2026-11-22', J([M.prevPeriod('2026-11-23', '2026-11-29')]));
+  check(G8, 'Tuần bắt đầu thứ Hai đúng ngày 1 (01–07/02/2027) vẫn so với tuần trước', '2027-01-25~2027-01-31', J([M.prevPeriod('2027-02-01', '2027-02-07')]));
+  check(G8, 'Tháng so với tháng liền trước', '2026-10-01~2026-10-31', J([M.prevPeriod('2026-11-01', '2026-11-30')]));
+  var mk = function (acct, shopDays) {
+    return M.prepare({ shops: [{ id: 'S1', name: 'Shop 1' }], thresholds: [12, 13], acct: { cols: ['shop', 'from', 'to', 'accountId', 'amount'], rows: acct.map(function (a) { return ['S1', a[0], a[1], a[2] || '1', a[3] || 100]; }) }, shop: { cols: ['shop', 'date', 'gmv'], rows: shopDays.map(function (d) { return ['S1', d, 10]; }) } });
+  };
+  var row = function (c, f, kind, k) { return Y.check(c, f, kind, '2027-01-01').rows.filter(function (r) { return r.key === k; })[0]; };
+  var W = { from: '2026-11-23', to: '2026-11-29', shop: '', ent: '' }, N = { from: '2026-11-01', to: '2026-11-30', shop: '', ent: '' };
+  check(G8, 'File Cost 01–27/11 không dùng được cho tuần 23–29/11', 'cut 2026-11-23~2026-11-29', (function (r) { return r.st + ' ' + J(r.todo); })(row(mk([['2026-11-01', '2026-11-27']], []), W, 'week', 'acct')));
+  check(G8, 'File Cost đúng tuần', 'ok', row(mk([['2026-11-23', '2026-11-29']], []), W, 'week', 'acct').st);
+  check(G8, 'Đủ 6 ô kỳ thì đủ cả tháng', 'ok', row(mk(Y.cells('2026-11-01', '2026-11-30').map(function (c) { return [c.from, c.to]; }), []), N, 'month', 'acct').st);
+  check(G8, 'Cộng 6 ô kỳ = số cả tháng', '600', String(Y.totals(mk(Y.cells('2026-11-01', '2026-11-30').map(function (c) { return [c.from, c.to]; }), []), N).cost));
+  check(G8, 'Phân tích shop thiếu 25–26/11', 'miss 2026-11-25~2026-11-26', (function (r) { return r.st + ' ' + J(r.todo); })(row(mk([], ['2026-11-23', '2026-11-24', '2026-11-27', '2026-11-28', '2026-11-29']), W, 'week', 'shop')));
+  check(G8, 'Thiếu 1 Business Center so với tuần trước → cảnh báo', 'true', String(Y.check(mk([['2026-11-16', '2026-11-22', 'A'], ['2026-11-16', '2026-11-22', 'B'], ['2026-11-23', '2026-11-29', 'A']], []), W, 'week', '2027-01-01').warn.some(function (w) { return w.indexOf('Business Center') >= 0; })));
+  check(G8, 'Kỳ chưa kết thúc → cảnh báo', 'true', String(Y.check(mk([], []), W, 'week', '2026-11-28').warn.some(function (w) { return w.indexOf('chưa kết thúc') >= 0; })));
 
   document.getElementById('out').innerHTML = rows.join('');
   document.getElementById('sum').innerHTML = '<h2 class="' + (fails ? 'fail' : 'pass') + '">' + (fails ? fails + ' / ' + n + ' kiểm tra SAI' : 'Tất cả ' + n + ' kiểm tra ĐẠT') + '</h2>';

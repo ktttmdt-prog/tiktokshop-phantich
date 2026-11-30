@@ -1,8 +1,8 @@
 /* Cho phép trang chạy khi mất mạng: lưu sẵn mã nguồn của trang (không lưu dữ liệu kinh doanh – dữ liệu nằm trong IndexedDB của trình duyệt). */
-var CACHE = 'tts-web-v13';
+var CACHE = 'tts-web-v14';
 var FILES = ['./', 'index.html', 'app.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'huong_dan.html', 'huong_dan_xuat_du_lieu.html', 'huong_dan_doc_bao_cao.html', 'kiem_thu.html',
   'js/core.js', 'js/schema.js', 'js/store.js', 'js/importer.js', 'js/cube.js', 'js/excel.js', 'js/excel-report.js', 'js/secure.js',
-  'js/metrics.js', 'js/charts.js', 'js/views.js', 'js/excel-leader.js', 'js/viewer.js', 'js/app.js'];
+  'js/metrics.js', 'js/charts.js', 'js/cycle.js', 'js/views.js', 'js/excel-leader.js', 'js/viewer.js', 'js/app.js'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES.map(function (f) { return new Request(f, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));

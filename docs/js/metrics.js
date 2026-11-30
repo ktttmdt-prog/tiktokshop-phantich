@@ -451,7 +451,8 @@
   /* Kỳ so sánh: kỳ lọc bắt đầu ngày 1 → cùng số tháng liền trước; còn lại → cùng số ngày liền trước */
   M.prevPeriod = function (from, to) {
     var a = from.split('-').map(Number), b = to.split('-').map(Number);
-    if (a[2] === 1) {
+    var isWeek = new Date(from + 'T00:00:00Z').getUTCDay() === 1 && dayCount(from, to) === 7; // tuần T2–CN rơi đúng ngày 1 vẫn so với tuần trước
+    if (a[2] === 1 && !isWeek) {
       var months = (b[0] - a[0]) * 12 + (b[1] - a[1]) + 1, pm = a[1] - months, py = a[0];
       while (pm < 1) { pm += 12; py--; }
       var em = pm + months - 1, ey = py; while (em > 12) { em -= 12; ey++; }

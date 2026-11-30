@@ -30,8 +30,8 @@
   R.build = function (data) {
     var f = data.f, cube = data.cube, ctx = V.compute(cube, f, { remaining: data.remaining, rankIndex: data.rankIndex }), br = M.brief(ctx);
     var pf = { from: br.prevFrom, to: br.prevTo, shop: f.shop, ent: '' };
-    var c = { b: X.book(), f: f, pf: pf, cube: cube, ctx: ctx, br: br, meta: data.meta, checks: [], A: [ctx.ads, M.ads(cube, { from: pf.from, to: pf.to, shop: f.shop, ent: f.ent })], SH: [ctx.shop, M.shop(cube, pf)], OR: [ctx.orders, M.orders(cube, pf)], PL: [br.pl, br.plPrev], remaining: data.remaining || 0 };
-    var dm = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(data.meta.createdAt || ''); c.meta = { title: data.meta.title, createdAt: dm ? dm[3] + '/' + dm[2] + '/' + dm[1] + ' ' + dm[4] : data.meta.createdAt };
+    var c = { b: X.book(), f: f, pf: pf, cube: cube, ctx: ctx, br: br, meta: data.meta, checks: [], A: [ctx.ads, M.ads(cube, { from: pf.from, to: pf.to, shop: f.shop, ent: f.ent })], SH: [ctx.shop, M.shop(cube, pf)], OR: [ctx.orders, M.orders(cube, pf)], PL: [br.pl, br.plPrev], remaining: data.remaining || 0, controls: data.controls || [] };
+    var dm = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(data.meta.createdAt || ''); c.meta = { title: data.meta.title, kind: data.meta.kind || '', createdAt: dm ? dm[3] + '/' + dm[2] + '/' + dm[1] + ' ' + dm[4] : data.meta.createdAt };
     var foot = data.meta.title + ' – lập ' + c.meta.createdAt;
     var cover = c.b.add('Tóm tắt');
     var pl = profit(c), sales = salesSheet(c), ads = adsDaily(c), camp = campaigns(c), ord = ordersSheet(c), rc = recon(c), ck = c.b.add('Kiểm tra');
@@ -408,6 +408,12 @@
       ['ad', 'Chi phí quảng cáo gồm thuế', pl.adCost], ['bk', 'Booking', pl.booking], ['cogs', 'Giá vốn hàng bán', pl.cogs], ['opex', 'Chi phí vận hành kênh', pl.opex || null], ['tax', 'Thuế TikTok khấu trừ thay', pl.taxWithheld]].forEach(function (x) { if (c.plRow[x[0]]) cmp(x[1], c.plSheet.abs(c.plRow[x[0]], 2), x[2]); });
     cmp('Lãi đóng góp', 'PL_LaiGop', pl ? pl.contribution : null); cmp('Tiền TikTok trả về', 'PL_TienVe', pl ? pl.settlement : null);
     cmp('Hóa đơn quảng cáo trước thuế', 'DC_HDNet', c.ctx.rec.invAll.length ? c.ctx.rec.inv.net : null); cmp('Hóa đơn quảng cáo – tiền thuế', 'DC_HDThue', c.ctx.rec.invAll.length ? c.ctx.rec.inv.tax : null); cmp('Tiền thực trả TikTok Ads', 'DC_TienThucTra', c.ctx.rec.topup.nAll ? c.ctx.rec.topup.cashOut : null);
+    // số tổng kế toán ghi lại từ màn hình TikTok: bắt được trường hợp tải thiếu file mà hai phép so trên không thấy
+    if (c.controls.length) {
+      t('III. So với số tổng kế toán ghi từ màn hình TikTok (cột B)');
+      var CV = { gmv: ['Ngay_GMV', sp.n ? sp.gmv : null], stl: ['PL_TienVe', pl ? pl.settlement : null], cost: ['DC_ChiPhiFile', c.ctx.rec.acct.n ? c.ctx.rec.acct.amount : null] };
+      c.controls.forEach(function (x) { if (CV[x.k]) line('So với màn hình TikTok – ' + x.label, CV[x.k][0], st(x.v), CV[x.k][1], x.v, 1); });
+    }
     var last = r - 1, rng = 'F' + first + ':F' + last;
     c.verdict = !res.bad && !res.ok ? 'Chưa có số liệu để kiểm tra' : !res.bad ? 'KHỚP – ' + res.ok + ' phép kiểm tra đều khớp' + (res.note ? ', ' + res.note + ' dòng cần lưu ý' : '') : 'LỆCH – có ' + res.bad + ' phép kiểm tra không khớp, xem cột Kết quả';
     s.set(rk, 0, '', S.Text); s.set(rk, 1, 'KẾT LUẬN', S.TotText);
@@ -422,7 +428,7 @@
     s.tab = 'FF1F4E79'; s.grid = false; s.portrait = false;
     for (var i = 0; i < 12; i++) s.widths[i] = 13.5;
     function band(r, text, st, h) { for (var k = 0; k < 12; k++) s.set(r, k, '', st); s.set(r, 0, text, st); s.merge(r, 0, r, 11); s.heights[r] = h; }
-    band(1, 'BÁO CÁO KINH DOANH TIKTOK SHOP', S.Cover, 38);
+    band(1, (c.meta.kind === 'week' ? 'BÁO CÁO TUẦN – ' : c.meta.kind === 'month' ? 'BÁO CÁO THÁNG – ' : 'BÁO CÁO ') + 'KINH DOANH TIKTOK SHOP', S.Cover, 38);
     band(2, 'Kỳ ' + M.fmtPeriod(c.f.from, c.f.to) + '   ·   so với ' + M.fmtPeriod(c.pf.from, c.pf.to) + '   ·   ' + c.ctx.shopLabel + '   ·   lập lúc ' + c.meta.createdAt, S.CoverSub, 22);
     var P = c.PL, A = c.A, SH = c.SH, O = c.OR;
     var SH0 = function (n, p) { return guard(cntP('Shop_Ngay', 'Shop_Ngay', p), sumP('Shop_' + n, 'Shop_Ngay', 'Shop_Ngay', p)); }, QCf = function (n, p) { return guard(cntP('QC_Tu', 'QC_Den', p, 'QC_Tinh,1'), sumP(n, 'QC_Tu', 'QC_Den', p, 'QC_Tinh,1')); };
